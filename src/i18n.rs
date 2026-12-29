@@ -16,7 +16,11 @@ pub enum Language {
     De,
     Es,
     Fr,
+    Lt,
+    Nl,
+    Pl,
     Tr,
+    Uk,
 }
 
 impl Language {
@@ -25,7 +29,11 @@ impl Language {
         Language::De,
         Language::Es,
         Language::Fr,
+        Language::Lt,
+        Language::Nl,
+        Language::Pl,
         Language::Tr,
+        Language::Uk,
     ];
 
     pub fn from_code(code: &str) -> Option<Self> {
@@ -34,7 +42,11 @@ impl Language {
             "de" | "de-de" | "de-at" | "de-ch" => Some(Self::De),
             "es" | "es-es" | "es-mx" | "es-419" => Some(Self::Es),
             "fr" | "fr-fr" | "fr-ca" => Some(Self::Fr),
+            "lt" | "lt-lt" => Some(Self::Lt),
+            "nl" | "nl-nl" | "nl-be" => Some(Self::Nl),
+            "pl" | "pl-pl" => Some(Self::Pl),
             "tr" | "tr-tr" => Some(Self::Tr),
+            "uk" | "uk-ua" => Some(Self::Uk),
             _ => None,
         }
     }
@@ -45,7 +57,11 @@ impl Language {
             Self::De => "Deutsch",
             Self::Es => "Español",
             Self::Fr => "Français",
+            Self::Lt => "Lietuvių",
+            Self::Nl => "Nederlands",
+            Self::Pl => "Polski",
             Self::Tr => "Türkçe",
+            Self::Uk => "Українська",
         }
     }
 }
@@ -347,11 +363,39 @@ pub fn strings(lang: Language) -> &'static Strings {
                     .expect("locales/fr.toml must be valid")
             })
         }
+        Language::Lt => {
+            static LT: OnceLock<Strings> = OnceLock::new();
+            LT.get_or_init(|| {
+                toml::from_str(include_str!("../locales/lt.toml"))
+                    .expect("locales/lt.toml must be valid")
+            })
+        }
+        Language::Nl => {
+            static NL: OnceLock<Strings> = OnceLock::new();
+            NL.get_or_init(|| {
+                toml::from_str(include_str!("../locales/nl.toml"))
+                    .expect("locales/nl.toml must be valid")
+            })
+        }
+        Language::Pl => {
+            static PL: OnceLock<Strings> = OnceLock::new();
+            PL.get_or_init(|| {
+                toml::from_str(include_str!("../locales/pl.toml"))
+                    .expect("locales/pl.toml must be valid")
+            })
+        }
         Language::Tr => {
             static TR: OnceLock<Strings> = OnceLock::new();
             TR.get_or_init(|| {
                 toml::from_str(include_str!("../locales/tr.toml"))
                     .expect("locales/tr.toml must be valid")
+            })
+        }
+        Language::Uk => {
+            static UK: OnceLock<Strings> = OnceLock::new();
+            UK.get_or_init(|| {
+                toml::from_str(include_str!("../locales/uk.toml"))
+                    .expect("locales/uk.toml must be valid")
             })
         }
     }

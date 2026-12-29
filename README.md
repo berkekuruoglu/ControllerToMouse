@@ -33,7 +33,7 @@ Status: Beta (`v0.1.0`), ready for daily desktop use on Windows.
 - Toggles on or off anytime with `L3 + R3`, with one short rumble pulse when enabled and two when paused on XInput controllers.
 - Stays active across desktop and fullscreen windows until you explicitly pause it.
 - Releases any held mouse or keyboard button on pause, disconnect, or exit so inputs never get stuck.
-- Includes a dark tray settings panel with live stick and trigger meters, instant config saving, and live language switching (English, German, Spanish, French, and Turkish).
+- Includes a dark tray settings panel with live stick and trigger meters, instant config saving, and live language switching across 9 languages.
 
 ## Before you start
 
@@ -87,7 +87,7 @@ cargo test
 
 ## Translations
 
-English is the default language, with German ([`locales/de.toml`](locales/de.toml)), Spanish ([`locales/es.toml`](locales/es.toml)), French ([`locales/fr.toml`](locales/fr.toml)), and Turkish ([`locales/tr.toml`](locales/tr.toml)) included. Every UI and tray string lives in a TOML file under [`locales/`](locales/en.toml).
+English is the default language, with German ([`locales/de.toml`](locales/de.toml)), Spanish ([`locales/es.toml`](locales/es.toml)), French ([`locales/fr.toml`](locales/fr.toml)), Lithuanian ([`locales/lt.toml`](locales/lt.toml)), Dutch ([`locales/nl.toml`](locales/nl.toml)), Polish ([`locales/pl.toml`](locales/pl.toml)), Turkish ([`locales/tr.toml`](locales/tr.toml)), and Ukrainian ([`locales/uk.toml`](locales/uk.toml)) included. Every UI and tray string lives in a TOML file under [`locales/`](locales/en.toml).
 
 To add another language, follow [`docs/translations.md`](docs/translations.md).
 
