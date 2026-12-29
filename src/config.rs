@@ -1,5 +1,7 @@
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -245,22 +247,65 @@ fn extract_language_hint(raw: &str) -> Option<Language> {
     None
 }
 
+static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn is_blank_bytes(raw: &[u8]) -> bool {
+    raw.iter().all(|b| b.is_ascii_whitespace())
+}
+
+fn write_backup_if_nonempty(path: &Path, raw: &[u8]) -> std::io::Result<()> {
+    if is_blank_bytes(raw) {
+        return Ok(());
+    }
+    let backup = backup_path_for(path);
+    if fs::read(&backup).ok().as_deref() == Some(raw) {
+        return Ok(());
+    }
+    fs::write(&backup, raw)
+}
+
 fn ensure_backup_before_overwrite(path: &Path) -> std::io::Result<()> {
     if !path.exists() {
         return Ok(());
     }
     let raw = fs::read(path)?;
-    let existing_is_clean = std::str::from_utf8(&raw)
-        .ok()
-        .is_some_and(|text| toml::from_str::<Config>(text).is_ok());
+    if raw.is_empty() {
+        return Ok(());
+    }
+    let existing_is_clean = !is_blank_bytes(&raw)
+        && std::str::from_utf8(&raw)
+            .ok()
+            .is_some_and(|text| toml::from_str::<Config>(text).is_ok());
     if existing_is_clean {
         return Ok(());
     }
-    let backup = backup_path_for(path);
-    if fs::read(&backup).ok().as_deref() == Some(raw.as_slice()) {
-        return Ok(());
+    write_backup_if_nonempty(path, &raw)
+}
+
+fn atomic_write_file(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut tmp_os = path.as_os_str().to_os_string();
+    tmp_os.push(format!(".tmp.{}.{seq}", std::process::id()));
+    let tmp_path = PathBuf::from(tmp_os);
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(content)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
     }
-    fs::write(&backup, &raw)
+
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    Ok(())
 }
 
 pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
@@ -277,12 +322,16 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
         Err(_) => return (Config::default(), Some(ConfigWarning::Read)),
     };
 
+    if is_blank_bytes(&raw) {
+        let _ = write_backup_if_nonempty(path, &raw);
+        return (Config::default(), Some(ConfigWarning::Parse));
+    }
+
     match String::from_utf8(raw) {
         Ok(text) => match toml::from_str::<Config>(&text) {
             Ok(cfg) => (cfg.sanitize(), None),
             Err(_) => {
-                let backup = backup_path_for(path);
-                let _ = fs::write(&backup, text.as_bytes());
+                let _ = write_backup_if_nonempty(path, text.as_bytes());
                 let mut fallback = Config::default();
                 if let Some(lang) = extract_language_hint(&text) {
                     fallback.language = lang;
@@ -292,8 +341,7 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
         },
         Err(utf8_err) => {
             let raw_bytes = utf8_err.into_bytes();
-            let backup = backup_path_for(path);
-            let _ = fs::write(&backup, &raw_bytes);
+            let _ = write_backup_if_nonempty(path, &raw_bytes);
             let lossy = String::from_utf8_lossy(&raw_bytes);
             match toml::from_str::<Config>(&lossy) {
                 Ok(cfg) => (cfg.sanitize(), None),
@@ -329,7 +377,7 @@ pub fn save_with_header(path: &Path, cfg: &Config) -> std::io::Result<()> {
          #   dpad_up, dpad_down, dpad_left, dpad_right\n\n\
          {body}"
     );
-    fs::write(path, content)
+    atomic_write_file(path, content.as_bytes())
 }
 
 #[cfg(test)]
@@ -448,6 +496,59 @@ mod tests {
         let err = save_with_header(&path, &Config::default());
         assert!(err.is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_config_triggers_parse_warning_and_keeps_existing_backup() {
+        let dir = unique_temp_dir("empty_config");
+        let path = dir.join("config.toml");
+        let bak = backup_path_for(&path);
+        let prev_bak = "language = \"tr\"\n";
+        fs::write(&bak, prev_bak).expect("write previous backup");
+        fs::write(&path, "").expect("write empty config");
+
+        let (cfg, warn) = load_or_create(&path);
+        assert_eq!(warn, Some(ConfigWarning::Parse));
+        assert_eq!(cfg.language, Language::En);
+        assert_eq!(fs::read_to_string(&bak).unwrap(), prev_bak);
+
+        fs::write(&path, "   \r\n\t  ").expect("write whitespace config");
+        let (_cfg2, warn2) = load_or_create(&path);
+        assert_eq!(warn2, Some(ConfigWarning::Parse));
+        assert_eq!(fs::read_to_string(&bak).unwrap(), prev_bak);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atomic_save_overwrites_existing_file_without_leaving_temp_files() {
+        let dir = unique_temp_dir("atomic_save");
+        let path = dir.join("config.toml");
+
+        let mut cfg = Config {
+            language: Language::En,
+            ..Default::default()
+        };
+        cfg.cursor.base_speed_pps = 1100.0;
+        save_with_header(&path, &cfg).expect("initial atomic save");
+
+        cfg.language = Language::Tr;
+        cfg.cursor.base_speed_pps = 1550.0;
+        save_with_header(&path, &cfg).expect("overwrite atomic save");
+
+        let (loaded, warn) = load_or_create(&path);
+        assert!(warn.is_none());
+        assert_eq!(loaded.language, Language::Tr);
+        assert_eq!(loaded.cursor.base_speed_pps, 1550.0);
+
+        let entries: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["config.toml".to_string()]);
 
         let _ = fs::remove_dir_all(&dir);
     }

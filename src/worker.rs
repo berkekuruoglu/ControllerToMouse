@@ -16,7 +16,7 @@ use crate::cursor::{self, ComboDetector, CursorEngine};
 use crate::i18n;
 use crate::input::InputHub;
 use crate::input::raw_hid::RawHidStore;
-use crate::osd::OsdToast;
+use crate::osd::{OsdKind, OsdToast};
 use crate::output::OutputInjector;
 use crate::state::{AppStatus, Buttons, LiveTelemetry, StatusSnapshot};
 
@@ -53,6 +53,7 @@ pub fn run_worker(ctx: WorkerContext) {
     let mut injector = OutputInjector::new();
 
     let mut manually_paused = false;
+    let mut last_connected_count = 0usize;
     let mut was_active = false;
     let mut last_published: Option<StatusSnapshot> = None;
     let mut last_ui_push = Instant::now() - UI_TELEMETRY_INTERVAL;
@@ -68,6 +69,7 @@ pub fn run_worker(ctx: WorkerContext) {
                     let next = !manually_paused;
                     apply_explicit_pause(
                         next,
+                        last_connected_count > 0,
                         &mut manually_paused,
                         &cfg,
                         &mut input_hub,
@@ -79,6 +81,7 @@ pub fn run_worker(ctx: WorkerContext) {
                     let now = Instant::now();
                     apply_explicit_pause(
                         want_paused,
+                        last_connected_count > 0,
                         &mut manually_paused,
                         &cfg,
                         &mut input_hub,
@@ -126,6 +129,7 @@ pub fn run_worker(ctx: WorkerContext) {
         last_tick = now;
 
         let poll = input_hub.poll(now);
+        last_connected_count = poll.connected_count;
 
         let hold_duration = Duration::from_millis(cfg.toggle.hold_ms);
         if poll.connected_count > 0 {
@@ -133,6 +137,7 @@ pub fn run_worker(ctx: WorkerContext) {
                 let next = !manually_paused;
                 apply_explicit_pause(
                     next,
+                    true,
                     &mut manually_paused,
                     &cfg,
                     &mut input_hub,
@@ -258,8 +263,24 @@ fn compute_telemetry(
     }
 }
 
+pub(crate) fn osd_message_for_toggle(
+    want_paused: bool,
+    connected: bool,
+    lang: i18n::Language,
+) -> (OsdKind, String) {
+    let s = i18n::strings(lang);
+    if want_paused {
+        (OsdKind::Paused, s.home.mode_paused.clone())
+    } else if connected {
+        (OsdKind::Active, s.home.mode_active.clone())
+    } else {
+        (OsdKind::Disconnected, s.status.disconnected.clone())
+    }
+}
+
 fn apply_explicit_pause(
     want_paused: bool,
+    connected: bool,
     manually_paused: &mut bool,
     cfg: &Config,
     input_hub: &mut InputHub,
@@ -273,13 +294,8 @@ fn apply_explicit_pause(
     if changed && cfg.toggle.osd_notification
         && let Some(toast) = osd
     {
-        let s = i18n::strings(cfg.language);
-        let label = if became_active {
-            &s.home.mode_active
-        } else {
-            &s.home.mode_paused
-        };
-        toast.show(became_active, label.clone());
+        let (kind, label) = osd_message_for_toggle(want_paused, connected, cfg.language);
+        toast.show(kind, label);
     }
 
     if cfg.toggle.rumble_feedback && cfg.toggle.rumble_strength > 0.0 {
@@ -427,5 +443,21 @@ mod tests {
         assert!(saw_err, "worker must report config save errors to UI");
         assert!(saw_paused, "worker must publish manually_paused=true");
         assert!(wakes.load(Ordering::Relaxed) > 0);
+    }
+
+    #[test]
+    fn osd_toggle_message_distinguishes_disconnected_resume() {
+        let tr = i18n::strings(i18n::Language::Tr);
+        let (kind_disc, label_disc) = osd_message_for_toggle(false, false, i18n::Language::Tr);
+        assert_eq!(kind_disc, OsdKind::Disconnected);
+        assert_eq!(label_disc, tr.status.disconnected);
+
+        let (kind_active, label_active) = osd_message_for_toggle(false, true, i18n::Language::Tr);
+        assert_eq!(kind_active, OsdKind::Active);
+        assert_eq!(label_active, tr.home.mode_active);
+
+        let (kind_paused, label_paused) = osd_message_for_toggle(true, false, i18n::Language::Tr);
+        assert_eq!(kind_paused, OsdKind::Paused);
+        assert_eq!(label_paused, tr.home.mode_paused);
     }
 }

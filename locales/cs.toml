@@ -150,7 +150,7 @@ releases_button = "Vydání"
 
 [errors]
 config_read_failed = "Nepodařilo se přečíst config.toml; použije se výchozí nastavení."
-config_parse_failed = "Nepodařilo se zpracovat config.toml; použije se výchozí nastavení."
+config_parse_failed = "Nepodařilo se zpracovat config.toml (zálohováno do config.toml.bak); použije se výchozí nastavení."
 config_write_failed = "Nepodařilo se zapsat výchozí soubor config.toml."
 config_save_failed = "Nepodařilo se uložit config.toml: {err}"
 autostart_failed = "Nepodařilo se změnit nastavení spouštění s Windows: {err}"

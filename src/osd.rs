@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::ffi::OsStr;
+use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
 use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex};
@@ -12,11 +13,12 @@ use windows_sys::Win32::Graphics::Dwm::{
     DWMWCP_ROUND, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreatePen, CreateSolidBrush,
-    DEFAULT_CHARSET, DEFAULT_PITCH, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject,
-    DrawTextW, Ellipse, EndPaint, FF_SWISS, FW_NORMAL, FW_SEMIBOLD, FillRect, GetDC, GetDeviceCaps,
-    InvalidateRect, LOGPIXELSX, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, ReleaseDC, SelectObject,
-    SetBkMode, SetTextColor, TRANSPARENT,
+    ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, CLIP_DEFAULT_PRECIS,
+    CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, DT_CALCRECT,
+    DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW,
+    EndPaint, FF_SWISS, FW_NORMAL, FW_SEMIBOLD, FillRect, GetDC, GetDeviceCaps, InvalidateRect,
+    LOGPIXELSX, OUT_DEFAULT_PRECIS, PAINTSTRUCT, ReleaseDC, SelectObject, SetBkMode,
+    SetDIBitsToDevice, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -39,9 +41,16 @@ const HOLD_MS: u64 = 1350;
 const FADE_OUT_MS: u64 = 260;
 const MAX_ALPHA: u8 = 242;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OsdKind {
+    Active,
+    Paused,
+    Disconnected,
+}
+
 #[derive(Debug, Clone)]
 struct OsdPayload {
-    active: bool,
+    kind: OsdKind,
     title: String,
     subtitle: String,
 }
@@ -81,7 +90,7 @@ impl OsdToast {
             OSD_STATE.with(|slot| {
                 *slot.borrow_mut() = Some(OsdWindowState {
                     payload: OsdPayload {
-                        active: true,
+                        kind: OsdKind::Active,
                         title: String::new(),
                         subtitle: "ControllerToMouse".to_string(),
                     },
@@ -117,13 +126,13 @@ impl OsdToast {
         }
     }
 
-    pub fn show(&self, active: bool, title: impl Into<String>) {
+    pub fn show(&self, kind: OsdKind, title: impl Into<String>) {
         if self.hwnd == 0 {
             return;
         }
         if let Ok(mut guard) = self.pending.lock() {
             *guard = Some(OsdPayload {
-                active,
+                kind,
                 title: title.into(),
                 subtitle: "ControllerToMouse".to_string(),
             });
@@ -164,6 +173,43 @@ pub(crate) fn compute_toast_alpha(elapsed_ms: u64) -> Option<u8> {
     Some((frac * MAX_ALPHA as f32).round() as u8)
 }
 
+pub(crate) fn render_antialiased_dot_bgra(size: i32, bg_rgb: [u8; 3], fg_rgb: [u8; 3]) -> Vec<u8> {
+    let dim = size.max(1) as usize;
+    let mut pixels = vec![0u8; dim * dim * 4];
+    let center = dim as f32 * 0.5;
+    let radius = (dim as f32 * 0.5) - 0.5;
+    const SS: usize = 4;
+    let inv_samples = 1.0 / (SS * SS) as f32;
+
+    for y in 0..dim {
+        for x in 0..dim {
+            let mut inside = 0usize;
+            for sy in 0..SS {
+                let py = y as f32 + (sy as f32 + 0.5) / SS as f32;
+                let dy = py - center;
+                for sx in 0..SS {
+                    let px = x as f32 + (sx as f32 + 0.5) / SS as f32;
+                    let dx = px - center;
+                    if dx * dx + dy * dy <= radius * radius {
+                        inside += 1;
+                    }
+                }
+            }
+            let cov = inside as f32 * inv_samples;
+            let inv = 1.0 - cov;
+            let r = (bg_rgb[0] as f32 * inv + fg_rgb[0] as f32 * cov).round() as u8;
+            let g = (bg_rgb[1] as f32 * inv + fg_rgb[1] as f32 * cov).round() as u8;
+            let b = (bg_rgb[2] as f32 * inv + fg_rgb[2] as f32 * cov).round() as u8;
+            let idx = (y * dim + x) * 4;
+            pixels[idx] = b;
+            pixels[idx + 1] = g;
+            pixels[idx + 2] = r;
+            pixels[idx + 3] = 255;
+        }
+    }
+    pixels
+}
+
 fn to_wide_null(s: &str) -> Vec<u16> {
     OsStr::new(s)
         .encode_wide()
@@ -171,8 +217,8 @@ fn to_wide_null(s: &str) -> Vec<u16> {
         .collect()
 }
 
-fn colorref(r: u8, g: u8, b: u8) -> u32 {
-    (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
+fn colorref(rgb: [u8; 3]) -> u32 {
+    (rgb[0] as u32) | ((rgb[1] as u32) << 8) | ((rgb[2] as u32) << 16)
 }
 
 fn query_system_dpi_scale() -> f32 {
@@ -234,7 +280,7 @@ fn create_osd_window() -> Option<HWND> {
             WS_POPUP,
             0,
             0,
-            240,
+            286,
             58,
             null_mut(),
             null_mut(),
@@ -250,40 +296,92 @@ fn create_osd_window() -> Option<HWND> {
             hwnd,
             DWMWA_USE_IMMERSIVE_DARK_MODE as u32,
             &dark as *const _ as *const _,
-            std::mem::size_of::<u32>() as u32,
+            size_of::<u32>() as u32,
         );
         let round: u32 = DWMWCP_ROUND as u32;
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE as u32,
             &round as *const _ as *const _,
-            std::mem::size_of::<u32>() as u32,
+            size_of::<u32>() as u32,
         );
         SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
         Some(hwnd)
     }
 }
 
-fn position_and_show_osd(hwnd: HWND, active: bool, dpi_scale: f32) {
-    let w = (248.0 * dpi_scale).round() as i32;
+fn measure_title_width(title: &str, dpi_scale: f32) -> i32 {
+    let s = |v: f32| (v * dpi_scale).round() as i32;
+    let face = to_wide_null("Segoe UI");
+    let mut title_w = to_wide_null(title);
+    let title_len = title_w.len().saturating_sub(1) as i32;
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    unsafe {
+        let hdc = GetDC(null_mut());
+        if hdc.is_null() {
+            return 0;
+        }
+        let font = CreateFontW(
+            -s(15.0),
+            0,
+            0,
+            0,
+            FW_SEMIBOLD as i32,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET as u32,
+            OUT_DEFAULT_PRECIS as u32,
+            CLIP_DEFAULT_PRECIS as u32,
+            ANTIALIASED_QUALITY as u32,
+            (DEFAULT_PITCH | FF_SWISS) as u32,
+            face.as_ptr(),
+        );
+        let old = SelectObject(hdc, font as *mut _);
+        DrawTextW(
+            hdc,
+            title_w.as_mut_ptr(),
+            title_len,
+            &mut rect,
+            DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
+        );
+        SelectObject(hdc, old);
+        DeleteObject(font as *mut _);
+        ReleaseDC(null_mut(), hdc);
+    }
+    rect.right - rect.left
+}
+
+fn position_and_show_osd(hwnd: HWND, payload: &OsdPayload, dpi_scale: f32) {
+    let min_w = (248.0 * dpi_scale).round() as i32;
+    let max_w = (360.0 * dpi_scale).round() as i32;
+    let pad_w = (56.0 * dpi_scale).round() as i32;
+    let measured = measure_title_width(&payload.title, dpi_scale) + pad_w;
+    let w = measured.clamp(min_w, max_w);
     let h = (58.0 * dpi_scale).round() as i32;
     let margin = (20.0 * dpi_scale).round() as i32;
     let work = query_work_area();
     let x = work.right - w - margin;
     let y = work.bottom - h - margin;
 
-    let border_color = if active {
-        colorref(0x36, 0x7A, 0x5E)
-    } else {
-        colorref(0x47, 0x4F, 0x62)
+    let border_rgb = match payload.kind {
+        OsdKind::Active => [0x36, 0x7A, 0x5E],
+        OsdKind::Paused => [0x47, 0x4F, 0x62],
+        OsdKind::Disconnected => [0x6D, 0x34, 0x37],
     };
+    let border_color = colorref(border_rgb);
 
     unsafe {
         DwmSetWindowAttribute(
             hwnd,
             DWMWA_BORDER_COLOR as u32,
             &border_color as *const _ as *const _,
-            std::mem::size_of::<u32>() as u32,
+            size_of::<u32>() as u32,
         );
         SetWindowPos(
             hwnd,
@@ -304,20 +402,25 @@ fn paint_osd(hwnd: HWND, state: &OsdWindowState) {
     let scale = state.dpi_scale;
     let s = |v: f32| (v * scale).round() as i32;
 
-    let (bg_col, dot_col, title_col, sub_col) = if state.payload.active {
-        (
-            colorref(0x16, 0x26, 0x20),
-            colorref(0x5B, 0xD6, 0xA2),
-            colorref(0xF2, 0xF4, 0xF8),
-            colorref(0xA4, 0xB8, 0xAF),
-        )
-    } else {
-        (
-            colorref(0x1C, 0x1F, 0x27),
-            colorref(0x98, 0xA2, 0xB5),
-            colorref(0xF2, 0xF4, 0xF8),
-            colorref(0x98, 0xA2, 0xB5),
-        )
+    let (bg_rgb, dot_rgb, title_rgb, sub_rgb) = match state.payload.kind {
+        OsdKind::Active => (
+            [0x16, 0x26, 0x20],
+            [0x5B, 0xD6, 0xA2],
+            [0xF2, 0xF4, 0xF8],
+            [0xA4, 0xB8, 0xAF],
+        ),
+        OsdKind::Paused => (
+            [0x1C, 0x1F, 0x27],
+            [0x98, 0xA2, 0xB5],
+            [0xF2, 0xF4, 0xF8],
+            [0x98, 0xA2, 0xB5],
+        ),
+        OsdKind::Disconnected => (
+            [0x28, 0x1A, 0x1D],
+            [0xFF, 0x7A, 0x6E],
+            [0xF2, 0xF4, 0xF8],
+            [0xC2, 0xA3, 0xA6],
+        ),
     };
 
     unsafe {
@@ -327,22 +430,44 @@ fn paint_osd(hwnd: HWND, state: &OsdWindowState) {
             return;
         }
 
-        let bg_brush = CreateSolidBrush(bg_col);
+        let bg_brush = CreateSolidBrush(colorref(bg_rgb));
         FillRect(hdc, &ps.rcPaint, bg_brush);
         DeleteObject(bg_brush as *mut _);
 
-        let dot_d = s(10.0);
-        let dot_x = s(18.0);
+        let dot_d = s(12.0).max(8);
+        let dot_x = s(17.0);
         let dot_y = ((ps.rcPaint.bottom - ps.rcPaint.top) - dot_d) / 2;
-        let dot_brush = CreateSolidBrush(dot_col);
-        let dot_pen = CreatePen(PS_SOLID, 1, dot_col);
-        let old_brush = SelectObject(hdc, dot_brush as *mut _);
-        let old_pen = SelectObject(hdc, dot_pen as *mut _);
-        Ellipse(hdc, dot_x, dot_y, dot_x + dot_d, dot_y + dot_d);
-        SelectObject(hdc, old_brush);
-        SelectObject(hdc, old_pen);
-        DeleteObject(dot_brush as *mut _);
-        DeleteObject(dot_pen as *mut _);
+        let dot_pixels = render_antialiased_dot_bgra(dot_d, bg_rgb, dot_rgb);
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: dot_d,
+                biHeight: -dot_d,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                biSizeImage: 0,
+                biXPelsPerMeter: 0,
+                biYPelsPerMeter: 0,
+                biClrUsed: 0,
+                biClrImportant: 0,
+            },
+            bmiColors: [std::mem::zeroed()],
+        };
+        SetDIBitsToDevice(
+            hdc,
+            dot_x,
+            dot_y,
+            dot_d as u32,
+            dot_d as u32,
+            0,
+            0,
+            0,
+            dot_d as u32,
+            dot_pixels.as_ptr() as *const _,
+            &bmi,
+            DIB_RGB_COLORS,
+        );
 
         SetBkMode(hdc, TRANSPARENT as i32);
         let face = to_wide_null("Segoe UI");
@@ -359,12 +484,12 @@ fn paint_osd(hwnd: HWND, state: &OsdWindowState) {
             DEFAULT_CHARSET as u32,
             OUT_DEFAULT_PRECIS as u32,
             CLIP_DEFAULT_PRECIS as u32,
-            CLEARTYPE_QUALITY as u32,
+            ANTIALIASED_QUALITY as u32,
             (DEFAULT_PITCH | FF_SWISS) as u32,
             face.as_ptr(),
         );
         let old_font = SelectObject(hdc, title_font as *mut _);
-        SetTextColor(hdc, title_col);
+        SetTextColor(hdc, colorref(title_rgb));
         let mut title_rect = RECT {
             left: s(38.0),
             top: s(9.0),
@@ -378,7 +503,7 @@ fn paint_osd(hwnd: HWND, state: &OsdWindowState) {
             title_w.as_mut_ptr(),
             title_len,
             &mut title_rect,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
         );
 
         let sub_font = CreateFontW(
@@ -393,12 +518,12 @@ fn paint_osd(hwnd: HWND, state: &OsdWindowState) {
             DEFAULT_CHARSET as u32,
             OUT_DEFAULT_PRECIS as u32,
             CLIP_DEFAULT_PRECIS as u32,
-            CLEARTYPE_QUALITY as u32,
+            ANTIALIASED_QUALITY as u32,
             (DEFAULT_PITCH | FF_SWISS) as u32,
             face.as_ptr(),
         );
         SelectObject(hdc, sub_font as *mut _);
-        SetTextColor(hdc, sub_col);
+        SetTextColor(hdc, colorref(sub_rgb));
         let mut sub_rect = RECT {
             left: s(38.0),
             top: s(31.0),
@@ -443,12 +568,11 @@ unsafe extern "system" fn osd_wnd_proc(
                         state.payload = payload;
                         state.shown_at = Some(Instant::now());
                         state.visible = true;
-                        let active = state.payload.active;
                         let scale = state.dpi_scale;
                         unsafe {
                             SetLayeredWindowAttributes(hwnd, 0, 24, LWA_ALPHA);
                         }
-                        position_and_show_osd(hwnd, active, scale);
+                        position_and_show_osd(hwnd, &state.payload, scale);
                     }
                 });
             }
@@ -524,5 +648,20 @@ mod tests {
         let mid_out = compute_toast_alpha(FADE_IN_MS + HOLD_MS + FADE_OUT_MS / 2).unwrap();
         assert!(mid_out > 0 && mid_out < MAX_ALPHA);
         assert_eq!(compute_toast_alpha(FADE_IN_MS + HOLD_MS + FADE_OUT_MS), None);
+    }
+
+    #[test]
+    fn antialiased_dot_has_smooth_edge_transition() {
+        let bg = [0x16, 0x26, 0x20];
+        let fg = [0x5B, 0xD6, 0xA2];
+        let pixels = render_antialiased_dot_bgra(12, bg, fg);
+        assert_eq!(pixels.len(), 12 * 12 * 4);
+        assert_eq!(&pixels[0..3], &[bg[2], bg[1], bg[0]]);
+        let center_idx = (6 * 12 + 6) * 4;
+        assert_eq!(&pixels[center_idx..center_idx + 3], &[fg[2], fg[1], fg[0]]);
+        let has_blended = pixels
+            .chunks_exact(4)
+            .any(|px| px[1] > bg[1] && px[1] < fg[1]);
+        assert!(has_blended);
     }
 }

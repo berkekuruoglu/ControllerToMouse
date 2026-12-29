@@ -150,7 +150,7 @@ releases_button = "Sürümler"
 
 [errors]
 config_read_failed = "config.toml okunamadı, varsayılan değerler kullanılıyor."
-config_parse_failed = "config.toml ayrıştırılamadı, varsayılan değerler kullanılıyor."
+config_parse_failed = "config.toml ayrıştırılamadı (config.toml.bak olarak yedeklendi), varsayılan ayarlar kullanılıyor."
 config_write_failed = "Varsayılan config.toml yazılamadı."
 config_save_failed = "config.toml kaydedilemedi: {err}"
 autostart_failed = "Windows ile başlatma değiştirilemedi: {err}"

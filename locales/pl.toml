@@ -150,7 +150,7 @@ releases_button = "Wydania"
 
 [errors]
 config_read_failed = "Nie udało się odczytać config.toml; używane są ustawienia domyślne."
-config_parse_failed = "Nie udało się przetworzyć config.toml; używane są ustawienia domyślne."
+config_parse_failed = "Nie udało się przetworzyć config.toml (kopia zapisana w config.toml.bak); używane są ustawienia domyślne."
 config_write_failed = "Nie udało się zapisać domyślnego pliku config.toml."
 config_save_failed = "Nie udało się zapisać config.toml: {err}"
 autostart_failed = "Nie udało się zmienić ustawienia uruchamiania z Windows: {err}"

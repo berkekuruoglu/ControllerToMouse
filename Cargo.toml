@@ -2,6 +2,7 @@
 name = "controller-to-mouse"
 version = "0.3.1"
 edition = "2024"
+rust-version = "1.92"
 license = "MIT"
 description = "Turns any game controller on Windows into a minimal mouse and desktop remote"
 repository = "https://github.com/berkekuruoglu/ControllerToMouse"

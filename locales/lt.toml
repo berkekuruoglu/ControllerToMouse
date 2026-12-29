@@ -150,7 +150,7 @@ releases_button = "Leidimai"
 
 [errors]
 config_read_failed = "Nepavyko perskaityti config.toml; naudojami numatytieji nustatymai."
-config_parse_failed = "Nepavyko apdoroti config.toml; naudojami numatytieji nustatymai."
+config_parse_failed = "Nepavyko apdoroti config.toml (atsarginė kopija išsaugota config.toml.bak); naudojami numatytieji nustatymai."
 config_write_failed = "Nepavyko įrašyti numatytojo config.toml failo."
 config_save_failed = "Nepavyko išsaugoti config.toml: {err}"
 autostart_failed = "Nepavyko pakeisti Windows automatinio paleidimo nustatymo: {err}"

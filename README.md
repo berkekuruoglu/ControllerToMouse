@@ -32,6 +32,8 @@ Grab the latest Windows x64 build from [GitHub Releases](https://github.com/berk
 - `ControllerToMouse-*-windows-x64-portable.zip`: extract anywhere; ships with `config.toml` next to the executable so all settings stay in that folder.
 - `SHA256SUMS.txt`: SHA-256 checksums for verifying downloads.
 
+If `config.toml` has a syntax or encoding error, the app saves a copy to `config.toml.bak` next to it before falling back to defaults.
+
 When the window opens with a green **Active** indicator, move the left stick and the cursor should follow immediately. Closing the window hides it to the system tray; click the tray icon to open it again.
 
 Optional command-line flags:

@@ -150,7 +150,7 @@ releases_button = "Издания"
 
 [errors]
 config_read_failed = "Неуспешно четене на config.toml; използват се настройките по подразбиране."
-config_parse_failed = "Неуспешно разчитане на config.toml; използват се настройките по подразбиране."
+config_parse_failed = "Неуспешно разчитане на config.toml (архивирано в config.toml.bak); използват се настройките по подразбиране."
 config_write_failed = "Неуспешен запис на файла config.toml по подразбиране."
 config_save_failed = "Неуспешно запазване на config.toml: {err}"
 autostart_failed = "Неуспешна промяна на настройката за стартиране с Windows: {err}"

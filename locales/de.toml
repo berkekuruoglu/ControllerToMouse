@@ -150,7 +150,7 @@ releases_button = "Releases"
 
 [errors]
 config_read_failed = "config.toml konnte nicht gelesen werden; es werden Standardeinstellungen verwendet."
-config_parse_failed = "config.toml konnte nicht eingelesen werden; es werden Standardeinstellungen verwendet."
+config_parse_failed = "config.toml konnte nicht eingelesen werden (gesichert unter config.toml.bak); es werden Standardeinstellungen verwendet."
 config_write_failed = "Standard-config.toml konnte nicht gespeichert werden."
 config_save_failed = "config.toml konnte nicht gespeichert werden: {err}"
 autostart_failed = "Windows-Autostart konnte nicht geändert werden: {err}"

@@ -150,7 +150,7 @@ releases_button = "Versioner"
 
 [errors]
 config_read_failed = "Kunde inte läsa config.toml; standardinställningar används."
-config_parse_failed = "Kunde inte tolka config.toml; standardinställningar används."
+config_parse_failed = "Kunde inte tolka config.toml (säkerhetskopierad till config.toml.bak); standardinställningar används."
 config_write_failed = "Kunde inte skriva standardfilen config.toml."
 config_save_failed = "Kunde inte spara config.toml: {err}"
 autostart_failed = "Kunde inte ändra inställningen för Windows-autostart: {err}"

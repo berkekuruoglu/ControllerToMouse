@@ -150,7 +150,7 @@ releases_button = "Releases"
 
 [errors]
 config_read_failed = "Kan config.toml niet lezen; standaardinstellingen worden gebruikt."
-config_parse_failed = "Kan config.toml niet verwerken; standaardinstellingen worden gebruikt."
+config_parse_failed = "Kan config.toml niet verwerken (back-up opgeslagen als config.toml.bak); standaardinstellingen worden gebruikt."
 config_write_failed = "Kan standaard config.toml niet opslaan."
 config_save_failed = "Kan config.toml niet opslaan: {err}"
 autostart_failed = "Kan opstartinstelling van Windows niet wijzigen: {err}"
