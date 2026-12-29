@@ -13,6 +13,7 @@ use crate::state::{Action, ButtonId};
 pub enum Language {
     #[default]
     En,
+    Bg,
     Cs,
     De,
     El,
@@ -22,6 +23,8 @@ pub enum Language {
     Lt,
     Nl,
     Pl,
+    Pt,
+    Sv,
     Tr,
     Uk,
 }
@@ -29,6 +32,7 @@ pub enum Language {
 impl Language {
     pub const ALL: &[Language] = &[
         Language::En,
+        Language::Bg,
         Language::Cs,
         Language::De,
         Language::El,
@@ -38,6 +42,8 @@ impl Language {
         Language::Lt,
         Language::Nl,
         Language::Pl,
+        Language::Pt,
+        Language::Sv,
         Language::Tr,
         Language::Uk,
     ];
@@ -45,6 +51,7 @@ impl Language {
     pub fn from_code(code: &str) -> Option<Self> {
         match code.trim().to_ascii_lowercase().as_str() {
             "en" | "en-us" | "en-gb" => Some(Self::En),
+            "bg" | "bg-bg" => Some(Self::Bg),
             "cs" | "cs-cz" => Some(Self::Cs),
             "de" | "de-de" | "de-at" | "de-ch" => Some(Self::De),
             "el" | "el-gr" => Some(Self::El),
@@ -54,6 +61,8 @@ impl Language {
             "lt" | "lt-lt" => Some(Self::Lt),
             "nl" | "nl-nl" | "nl-be" => Some(Self::Nl),
             "pl" | "pl-pl" => Some(Self::Pl),
+            "pt" | "pt-pt" | "pt-br" => Some(Self::Pt),
+            "sv" | "sv-se" => Some(Self::Sv),
             "tr" | "tr-tr" => Some(Self::Tr),
             "uk" | "uk-ua" => Some(Self::Uk),
             _ => None,
@@ -63,6 +72,7 @@ impl Language {
     pub fn native_name(self) -> &'static str {
         match self {
             Self::En => "English",
+            Self::Bg => "Български",
             Self::Cs => "Čeština",
             Self::De => "Deutsch",
             Self::El => "Ελληνικά",
@@ -72,6 +82,8 @@ impl Language {
             Self::Lt => "Lietuvių",
             Self::Nl => "Nederlands",
             Self::Pl => "Polski",
+            Self::Pt => "Português",
+            Self::Sv => "Svenska",
             Self::Tr => "Türkçe",
             Self::Uk => "Українська",
         }
@@ -354,6 +366,13 @@ pub fn strings(lang: Language) -> &'static Strings {
                     .expect("locales/en.toml must be valid")
             })
         }
+        Language::Bg => {
+            static BG: OnceLock<Strings> = OnceLock::new();
+            BG.get_or_init(|| {
+                toml::from_str(include_str!("../locales/bg.toml"))
+                    .expect("locales/bg.toml must be valid")
+            })
+        }
         Language::Cs => {
             static CS: OnceLock<Strings> = OnceLock::new();
             CS.get_or_init(|| {
@@ -415,6 +434,20 @@ pub fn strings(lang: Language) -> &'static Strings {
             PL.get_or_init(|| {
                 toml::from_str(include_str!("../locales/pl.toml"))
                     .expect("locales/pl.toml must be valid")
+            })
+        }
+        Language::Pt => {
+            static PT: OnceLock<Strings> = OnceLock::new();
+            PT.get_or_init(|| {
+                toml::from_str(include_str!("../locales/pt.toml"))
+                    .expect("locales/pt.toml must be valid")
+            })
+        }
+        Language::Sv => {
+            static SV: OnceLock<Strings> = OnceLock::new();
+            SV.get_or_init(|| {
+                toml::from_str(include_str!("../locales/sv.toml"))
+                    .expect("locales/sv.toml must be valid")
             })
         }
         Language::Tr => {

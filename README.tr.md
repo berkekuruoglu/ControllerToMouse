@@ -20,7 +20,7 @@
 
 ## Neden ve durum
 
-Bilgisayarı koltuktan ya da masadan uzakta kontrolcüyle yönetmek için genelde Steam'i açık tutmak veya ağır kontrolcü yazılımları kurmak gerekir. ControllerToMouse, Steam, arka plan servisi ve yönetici onayı gerektirmeden sistem tepsisinde çalışan tek bir 6,3 MB Windows uygulamasıdır.
+Bilgisayarı koltuktan ya da masadan uzakta kontrolcüyle yönetmek için genelde Steam'i açık tutmak veya ağır kontrolcü yazılımları kurmak gerekir. ControllerToMouse, Steam, arka plan servisi ve yönetici onayı gerektirmeden sistem tepsisinde çalışan tek bir 6,4 MB Windows uygulamasıdır.
 
 Durum: Beta (`v0.1.0`), Windows üzerinde günlük masaüstü kullanımına hazır.
 
@@ -33,7 +33,7 @@ Durum: Beta (`v0.1.0`), Windows üzerinde günlük masaüstü kullanımına haz�
 - `L3 + R3` ile her an açılıp kapanır; XInput kontrolcülerde açılırken tek, duraklatılırken iki kısa titreşim verir.
 - Sen duraklatmadıkça masaüstünde de tam ekran pencerelerde de çalışmaya devam eder.
 - Duraklatma, kablo çıkması veya çıkış anında basılı kalmış tüm fare ve klavye tuşlarını otomatik serbest bırakır.
-- Sistem tepsisinden açılan koyu tema ayar panelinde canlı çubuk ve tetik göstergeleri, anlık kayıt ve 12 dil arasında canlı dil değiştirme sunar.
+- Sistem tepsisinden açılan koyu tema ayar panelinde canlı çubuk ve tetik göstergeleri, anlık kayıt ve 15 dil arasında canlı dil değiştirme sunar.
 
 ## Başlamadan önce
 
@@ -89,7 +89,7 @@ cargo test
 
 ## Çeviriler
 
-Uygulama varsayılan olarak İngilizce başlar; Çekçe ([`locales/cs.toml`](locales/cs.toml)), Almanca ([`locales/de.toml`](locales/de.toml)), Yunanca ([`locales/el.toml`](locales/el.toml)), İspanyolca ([`locales/es.toml`](locales/es.toml)), Fransızca ([`locales/fr.toml`](locales/fr.toml)), Macarca ([`locales/hu.toml`](locales/hu.toml)), Litvanca ([`locales/lt.toml`](locales/lt.toml)), Felemenkçe ([`locales/nl.toml`](locales/nl.toml)), Lehçe ([`locales/pl.toml`](locales/pl.toml)), Türkçe ([`locales/tr.toml`](locales/tr.toml)) ve Ukraynaca ([`locales/uk.toml`](locales/uk.toml)) yerleşik olarak gelir. Ana ekrandaki Sistem bölümünden dili anında değiştirebilirsin.
+Uygulama varsayılan olarak İngilizce başlar; Bulgarca ([`locales/bg.toml`](locales/bg.toml)), Çekçe ([`locales/cs.toml`](locales/cs.toml)), Almanca ([`locales/de.toml`](locales/de.toml)), Yunanca ([`locales/el.toml`](locales/el.toml)), İspanyolca ([`locales/es.toml`](locales/es.toml)), Fransızca ([`locales/fr.toml`](locales/fr.toml)), Macarca ([`locales/hu.toml`](locales/hu.toml)), Litvanca ([`locales/lt.toml`](locales/lt.toml)), Felemenkçe ([`locales/nl.toml`](locales/nl.toml)), Lehçe ([`locales/pl.toml`](locales/pl.toml)), Portekizce ([`locales/pt.toml`](locales/pt.toml)), İsveççe ([`locales/sv.toml`](locales/sv.toml)), Türkçe ([`locales/tr.toml`](locales/tr.toml)) ve Ukraynaca ([`locales/uk.toml`](locales/uk.toml)) yerleşik olarak gelir. Ana ekrandaki Sistem bölümünden dili anında değiştirebilirsin.
 
 Başka bir dil eklemek için [`docs/translations.md`](docs/translations.md) dosyasına bakabilirsin.
 
