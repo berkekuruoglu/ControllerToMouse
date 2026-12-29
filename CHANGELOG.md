@@ -2,6 +2,16 @@
 
 All notable changes to ControllerToMouse are documented in this file.
 
+## [0.3.2] - 2026-12-29
+
+### Fixed
+- Made `config.toml` saves atomic via a sibling temporary file, `sync_all`, and rename so sudden power loss cannot leave a truncated empty file.
+- Empty or whitespace-only `config.toml` files now raise a parse warning instead of silently resetting to English defaults, while keeping any existing `config.toml.bak` intact.
+- Resuming from the system tray while no controller is connected now shows the disconnected OSD message and styling instead of "Mouse on", with dynamic width sizing for longer localized labels.
+- Replaced GDI `Ellipse` with 4x4 supersampled anti-aliased rendering for the OSD status dot and switched OSD fonts from `CLEARTYPE_QUALITY` to `ANTIALIASED_QUALITY` to eliminate color fringing.
+- Mentioned `config.toml.bak` in the parse error message across all 15 bundled languages and in `README.md`.
+- Declared `rust-version = "1.92"` in `Cargo.toml` to match the documented minimum Rust version.
+
 ## [0.3.1] - 2026-12-29
 
 ### Fixed
