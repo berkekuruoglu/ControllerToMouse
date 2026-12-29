@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::mem::size_of;
 use std::ptr::null_mut;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{
     HIDP_BUTTON_CAPS, HIDP_CAPS, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS, HidP_GetButtonCaps,
@@ -34,6 +34,7 @@ const USAGE_HAT_SWITCH: u16 = 0x39;
 
 const VENDOR_SONY: u32 = 0x054C;
 const VENDOR_NINTENDO: u32 = 0x057E;
+const UNPARSEABLE_RESET_AFTER: Duration = Duration::from_millis(250);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HidProfile {
@@ -125,7 +126,6 @@ struct CachedHidDevice {
 #[derive(Debug, Clone)]
 struct LiveHidEntry {
     state: GamepadState,
-    #[allow(dead_code)]
     last_report: Instant,
 }
 
@@ -140,14 +140,27 @@ impl RawHidStore {
     }
 
     pub fn update(&self, device_handle: isize, state: GamepadState) {
+        self.update_at(device_handle, state, Instant::now());
+    }
+
+    pub(crate) fn update_at(&self, device_handle: isize, state: GamepadState, now: Instant) {
         if let Ok(mut map) = self.inner.lock() {
             map.insert(
                 device_handle,
                 LiveHidEntry {
                     state,
-                    last_report: Instant::now(),
+                    last_report: now,
                 },
             );
+        }
+    }
+
+    pub(crate) fn handle_unparseable_at(&self, device_handle: isize, now: Instant) {
+        if let Ok(mut map) = self.inner.lock()
+            && let Some(entry) = map.get_mut(&device_handle)
+            && now.duration_since(entry.last_report) >= UNPARSEABLE_RESET_AFTER
+        {
+            entry.state = GamepadState::default();
         }
     }
 
@@ -275,6 +288,8 @@ impl RawHidReceiver {
         let report_slice = &buf[last_start..last_start + report_size];
         if let Some(state) = parse_hid_report(cached, report_slice) {
             self.store.update(key, state);
+        } else {
+            self.store.handle_unparseable_at(key, Instant::now());
         }
     }
 }
@@ -797,5 +812,32 @@ mod tests {
         assert_eq!(sign_extend(0xFF, 8), -1);
         assert_eq!(sign_extend(0x80, 8), -128);
         assert_eq!(sign_extend(0x7F, 8), 127);
+    }
+
+    #[test]
+    fn unparseable_report_resets_state_only_after_250ms_without_valid_report() {
+        let store = RawHidStore::new();
+        let t0 = Instant::now();
+        let active = GamepadState {
+            lx: 0.8,
+            buttons: Buttons::SOUTH,
+            ..Default::default()
+        };
+        store.update_at(1, active, t0);
+        store.update_at(2, active, t0);
+
+        store.handle_unparseable_at(1, t0 + Duration::from_millis(100));
+        let snap1 = store.snapshot();
+        assert_eq!(snap1.len(), 2);
+        assert!(snap1.iter().all(|s| s.buttons.contains(Buttons::SOUTH) && s.lx > 0.5));
+
+        store.handle_unparseable_at(1, t0 + Duration::from_millis(250));
+        let map = store.inner.lock().unwrap();
+        let dev1 = map.get(&1).unwrap().state;
+        let dev2 = map.get(&2).unwrap().state;
+        assert_eq!(dev1.buttons, Buttons::NONE);
+        assert_eq!(dev1.lx, 0.0);
+        assert!(dev2.buttons.contains(Buttons::SOUTH));
+        assert!((dev2.lx - 0.8).abs() < 1e-6);
     }
 }

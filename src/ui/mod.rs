@@ -586,12 +586,12 @@ impl eframe::App for PanelApp {
         self.handle_screenshot_capture(ctx);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
 
         if !self.dwm_applied
             && self.ui_visible.load(Ordering::Relaxed)
-            && let Some(hwnd) = find_our_eframe_hwnd()
+            && let Some(hwnd) = frame_hwnd(frame)
         {
             theme::apply_windows11_dwm_chrome(hwnd);
             self.dwm_applied = true;
@@ -629,6 +629,7 @@ impl eframe::App for PanelApp {
                     &snap,
                     &mut self.cfg,
                     &self.config_path,
+                    &self.banner_error,
                     &mut actions,
                 ),
             });
@@ -643,20 +644,12 @@ impl eframe::App for PanelApp {
     }
 }
 
-fn find_our_eframe_hwnd() -> Option<isize> {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+fn frame_hwnd(frame: &eframe::Frame) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-    let title: Vec<u16> = OsStr::new("ControllerToMouse")
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
-    if hwnd.is_null() {
-        None
-    } else {
-        Some(hwnd as isize)
+    match frame.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+        _ => None,
     }
 }
 

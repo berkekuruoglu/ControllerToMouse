@@ -2,6 +2,18 @@
 
 All notable changes to ControllerToMouse are documented in this file.
 
+## [0.3.1] - 2026-12-29
+
+### Fixed
+- Widened the multi-button toggle chord window from `65 ms` to `300 ms` so `LB + RB` and `Start + Back` toggles do not leak unintended clicks even with staggered presses.
+- Added a `250 ms` stale-state reset when a Raw Input HID controller sends unparseable reports, preventing stuck sticks or buttons without affecting quiet idle controllers.
+- Displayed config save error banners on all detail pages, not only on the Home screen.
+- Added raw-byte loading for non-UTF-8 (ANSI) `config.toml` files: raw bytes are backed up to `config.toml.bak`, settings are recovered via lossy UTF-8 decoding, and saving refuses to overwrite a broken file if backup creation fails.
+- Replaced title-based `FindWindowW` lookup with direct `raw-window-handle` HWND retrieval from `eframe::Frame` so window styling never targets another window with the same title.
+
+### Feedback wanted
+- PlayStation (DualSense / DualShock 4) testing is welcome: if you have a DualSense or DS4 controller, please try gradual `L2`/`R2` speed scaling and Bluetooth mode and share how it behaves in GitHub Issues.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

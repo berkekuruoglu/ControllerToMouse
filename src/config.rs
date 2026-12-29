@@ -245,6 +245,24 @@ fn extract_language_hint(raw: &str) -> Option<Language> {
     None
 }
 
+fn ensure_backup_before_overwrite(path: &Path) -> std::io::Result<()> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let raw = fs::read(path)?;
+    let existing_is_clean = std::str::from_utf8(&raw)
+        .ok()
+        .is_some_and(|text| toml::from_str::<Config>(text).is_ok());
+    if existing_is_clean {
+        return Ok(());
+    }
+    let backup = backup_path_for(path);
+    if fs::read(&backup).ok().as_deref() == Some(raw.as_slice()) {
+        return Ok(());
+    }
+    fs::write(&backup, &raw)
+}
+
 pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
     if !path.exists() {
         let default_cfg = Config::default();
@@ -254,12 +272,17 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
         return (default_cfg, None);
     }
 
-    match fs::read_to_string(path) {
+    let raw = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(_) => return (Config::default(), Some(ConfigWarning::Read)),
+    };
+
+    match String::from_utf8(raw) {
         Ok(text) => match toml::from_str::<Config>(&text) {
             Ok(cfg) => (cfg.sanitize(), None),
             Err(_) => {
                 let backup = backup_path_for(path);
-                let _ = fs::write(&backup, &text);
+                let _ = fs::write(&backup, text.as_bytes());
                 let mut fallback = Config::default();
                 if let Some(lang) = extract_language_hint(&text) {
                     fallback.language = lang;
@@ -267,7 +290,22 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
                 (fallback, Some(ConfigWarning::Parse))
             }
         },
-        Err(_) => (Config::default(), Some(ConfigWarning::Read)),
+        Err(utf8_err) => {
+            let raw_bytes = utf8_err.into_bytes();
+            let backup = backup_path_for(path);
+            let _ = fs::write(&backup, &raw_bytes);
+            let lossy = String::from_utf8_lossy(&raw_bytes);
+            match toml::from_str::<Config>(&lossy) {
+                Ok(cfg) => (cfg.sanitize(), None),
+                Err(_) => {
+                    let mut fallback = Config::default();
+                    if let Some(lang) = extract_language_hint(&lossy) {
+                        fallback.language = lang;
+                    }
+                    (fallback, Some(ConfigWarning::Parse))
+                }
+            }
+        }
     }
 }
 
@@ -277,6 +315,7 @@ pub fn save_with_header(path: &Path, cfg: &Config) -> std::io::Result<()> {
     {
         fs::create_dir_all(parent)?;
     }
+    ensure_backup_before_overwrite(path)?;
     let body = toml::to_string_pretty(cfg)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let content = format!(
@@ -373,5 +412,43 @@ mod tests {
         assert_eq!(clean.scroll.vertical_speed_ticks, 1.0);
         assert_eq!(clean.toggle.rumble_strength, 1.0);
         assert_eq!(clean.repeat.initial_delay_ms, 80);
+    }
+
+    #[test]
+    fn non_utf8_ansi_config_backs_up_raw_bytes_and_preserves_settings() {
+        let dir = unique_temp_dir("ansi");
+        let path = dir.join("config.toml");
+
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"# T\xfcrk\xe7e a\xe7\xfdklama \xf0\xfe\n");
+        raw.extend_from_slice(b"language = \"tr\"\n\n[cursor]\nbase_speed_pps = 1480.0\n");
+        fs::write(&path, &raw).expect("write ansi config");
+
+        let (loaded, warn) = load_or_create(&path);
+        assert!(warn.is_none());
+        assert_eq!(loaded.language, Language::Tr);
+        assert_eq!(loaded.cursor.base_speed_pps, 1480.0);
+
+        let bak = backup_path_for(&path);
+        assert!(bak.exists());
+        assert_eq!(fs::read(&bak).unwrap(), raw);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_refuses_to_overwrite_broken_config_if_backup_fails() {
+        let dir = unique_temp_dir("backup_blocked");
+        let path = dir.join("config.toml");
+        let bak = backup_path_for(&path);
+        let broken = "language = \"tr\"\n[cursor]\nbase_speed_pps = invalid_num\n";
+        fs::write(&path, broken).expect("write broken config");
+        fs::create_dir_all(&bak).expect("block backup path with directory");
+
+        let err = save_with_header(&path, &Config::default());
+        assert!(err.is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

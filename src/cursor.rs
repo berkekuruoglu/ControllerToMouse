@@ -5,7 +5,7 @@ use crate::config::{Config, CursorConfig};
 use crate::output::ActionSink;
 use crate::state::{Action, ButtonId, Buttons, GamepadState};
 
-pub const COMBO_CHORD_WINDOW: Duration = Duration::from_millis(65);
+pub const COMBO_CHORD_WINDOW: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct MotionOutput {
@@ -507,15 +507,19 @@ mod tests {
         engine.step_buttons(Buttons::LB, t0, &cfg, combo, det.is_suppressing(), &mut sink);
         assert!(sink.events.is_empty());
 
-        assert!(det.update(combo, combo, t0 + Duration::from_millis(25), Duration::ZERO));
+        let t_mid = t0 + Duration::from_millis(250);
+        engine.step_buttons(Buttons::LB, t_mid, &cfg, combo, det.is_suppressing(), &mut sink);
+        assert!(sink.events.is_empty());
+
+        assert!(det.update(combo, combo, t_mid, Duration::ZERO));
         engine.reset();
         assert!(sink.events.is_empty());
 
-        let _ = det.update(Buttons::RB, combo, t0 + Duration::from_millis(60), Duration::ZERO);
-        let _ = det.update(Buttons::NONE, combo, t0 + Duration::from_millis(80), Duration::ZERO);
+        let _ = det.update(Buttons::RB, combo, t_mid + Duration::from_millis(40), Duration::ZERO);
+        let _ = det.update(Buttons::NONE, combo, t_mid + Duration::from_millis(60), Duration::ZERO);
         assert!(!det.is_suppressing());
 
-        let t2 = t0 + Duration::from_millis(200);
+        let t2 = t0 + Duration::from_millis(500);
         assert!(det.update(combo, combo, t2, Duration::ZERO));
         assert!(det.is_suppressing());
         engine.step_buttons(combo, t2, &cfg, combo, det.is_suppressing(), &mut sink);
@@ -599,7 +603,7 @@ mod tests {
         assert!(sink.events.is_empty());
         engine.step_buttons(
             Buttons::NONE,
-            t0 + Duration::from_millis(35),
+            t0 + Duration::from_millis(80),
             &cfg,
             combo,
             false,
@@ -614,7 +618,7 @@ mod tests {
         );
 
         sink.events.clear();
-        let t1 = t0 + Duration::from_millis(200);
+        let t1 = t0 + Duration::from_millis(500);
         engine.step_buttons(Buttons::LB, t1, &cfg, combo, false, &mut sink);
         assert!(sink.events.is_empty());
         engine.step_buttons(
@@ -628,7 +632,7 @@ mod tests {
         assert_eq!(sink.events, vec![SinkEvent::Press(Action::MouseBack)]);
         engine.step_buttons(
             Buttons::NONE,
-            t1 + Duration::from_millis(150),
+            t1 + COMBO_CHORD_WINDOW + Duration::from_millis(120),
             &cfg,
             combo,
             false,

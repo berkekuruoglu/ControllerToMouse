@@ -16,6 +16,7 @@ pub fn show_detail_page(
     snap: &StatusSnapshot,
     cfg: &mut Config,
     config_path: &Path,
+    banner_error: &Option<(String, Option<String>)>,
     actions: &mut UiActions,
 ) {
     let s = i18n::strings(cfg.language);
@@ -79,6 +80,12 @@ pub fn show_detail_page(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             theme::centered_content(ui, |ui| {
+                if let Some((msg, action_lbl)) = banner_error {
+                    ui.add_space(16.0);
+                    if theme::error_banner(ui, msg, action_lbl.as_deref()) {
+                        actions.resolve_banner = true;
+                    }
+                }
                 match page {
                     Page::Home => {}
                     Page::Cursor => show_cursor_detail(ui, snap, cfg, s, actions),
@@ -888,7 +895,15 @@ mod tests {
                     let mut actions = UiActions::default();
                     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
                         egui::CentralPanel::default().show(ui, |ui| {
-                            show_detail_page(ui, page, &snap, &mut cfg, cfg_path, &mut actions);
+                            show_detail_page(
+                                ui,
+                                page,
+                                &snap,
+                                &mut cfg,
+                                cfg_path,
+                                &None,
+                                &mut actions,
+                            );
                         });
                     });
                     if actions.preview_config {
@@ -903,6 +918,34 @@ mod tests {
                 assert_eq!(commits, 0, "idle page {page:?} emitted commit_config");
             }
         }
+    }
+
+    #[test]
+    fn detail_page_renders_error_banner_without_side_effects() {
+        let ctx = egui::Context::default();
+        theme::configure_context(&ctx);
+        let snap = StatusSnapshot::default();
+        let mut cfg = Config::default();
+        let banner = Some(("Could not save config.toml".to_string(), Some("Dismiss".to_string())));
+        let mut actions = UiActions::default();
+
+        let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                show_detail_page(
+                    ui,
+                    Page::Cursor,
+                    &snap,
+                    &mut cfg,
+                    Path::new("config.toml"),
+                    &banner,
+                    &mut actions,
+                );
+            });
+        });
+
+        assert!(!actions.preview_config);
+        assert!(!actions.commit_config);
+        assert!(!actions.resolve_banner);
     }
 
     #[test]
