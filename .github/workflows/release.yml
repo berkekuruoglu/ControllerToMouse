@@ -1,0 +1,201 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (for example v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    name: Build and publish Windows x64 release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify release tag matches Cargo.toml
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+') {
+              Write-Error "Invalid release tag format: $tag (expected vX.Y.Z)"
+              exit 1
+          }
+          $tagVersion = $tag -replace '^v', ''
+          $cargoVersion = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ($tagVersion -ne $cargoVersion) {
+              Write-Error "Tag version ($tagVersion) does not match Cargo.toml version ($cargoVersion)."
+              exit 1
+          }
+          "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "RELEASE_VERSION=$cargoVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "Verified release tag $tag matches Cargo.toml ($cargoVersion)."
+
+      - name: Validate bundled locales
+        shell: pwsh
+        run: |
+          @'
+          import pathlib, re, tomllib
+
+          locales_dir = pathlib.Path("locales")
+
+          def flatten(obj, prefix=""):
+              out = {}
+              for k, v in obj.items():
+                  key = f"{prefix}.{k}" if prefix else k
+                  if isinstance(v, dict):
+                      out.update(flatten(v, key))
+                  else:
+                      out[key] = v
+              return out
+
+          ref = flatten(tomllib.loads((locales_dir / "en.toml").read_text("utf-8")))
+          files = sorted(locales_dir.glob("*.toml"))
+          ok = True
+          for path in files:
+              cur = flatten(tomllib.loads(path.read_text("utf-8")))
+              missing = sorted(set(ref) - set(cur))
+              extra = sorted(set(cur) - set(ref))
+              placeholders = [
+                  k for k in sorted(set(ref) & set(cur))
+                  if sorted(re.findall(r"\{[^}]+\}", ref[k])) != sorted(re.findall(r"\{[^}]+\}", cur[k]))
+              ]
+              if missing or extra or placeholders:
+                  ok = False
+                  print(f"FAIL {path.name}: missing={missing} extra={extra} placeholders={placeholders}")
+          print(f"Validated {len(files)} locale files ({len(ref)} keys each).")
+          raise SystemExit(0 if ok else 1)
+          '@ | python -
+
+      - name: Run unit tests and Clippy
+        run: |
+          cargo test --locked
+          cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Build release executable
+        run: cargo build --release --locked
+
+      - name: Package release artifacts and checksums
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG
+          $exeSrc = "target\release\ControllerToMouse.exe"
+          $distDir = "dist"
+          $portableDir = "portable"
+          $zipName = "ControllerToMouse-$tag-windows-x64-portable.zip"
+
+          New-Item -ItemType Directory -Force -Path $distDir, $portableDir | Out-Null
+          Copy-Item $exeSrc "$distDir\ControllerToMouse.exe"
+          Copy-Item $exeSrc "$portableDir\ControllerToMouse.exe"
+          Copy-Item "LICENSE" "$portableDir\LICENSE"
+
+          $proc = Start-Process -FilePath (Resolve-Path $exeSrc).Path -ArgumentList @("--write-default-config", "$portableDir\config.toml") -Wait -PassThru
+          if ($proc.ExitCode -ne 0 -or -not (Test-Path "$portableDir\config.toml")) {
+              Write-Error "Failed to generate portable config.toml (exit code $($proc.ExitCode))."
+              exit 1
+          }
+
+          Compress-Archive -Path "$portableDir\*" -DestinationPath "$distDir\$zipName" -CompressionLevel Optimal
+
+          $hashLines = foreach ($name in @("ControllerToMouse.exe", $zipName)) {
+              $hash = (Get-FileHash -Path "$distDir\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $name"
+          }
+          [System.IO.File]::WriteAllText(
+              (Join-Path (Resolve-Path $distDir).Path "SHA256SUMS.txt"),
+              ($hashLines -join "`n") + "`n",
+              (New-Object System.Text.UTF8Encoding($false))
+          )
+
+          Get-ChildItem $distDir | Select-Object Name, Length
+          Get-Content "$distDir\SHA256SUMS.txt"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/ControllerToMouse.exe
+            dist/ControllerToMouse-${{ env.RELEASE_TAG }}-windows-x64-portable.zip
+
+      - name: Prepare release notes
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, re
+
+          version = os.environ["RELEASE_VERSION"]
+          tag = os.environ["RELEASE_TAG"]
+          changelog = pathlib.Path("CHANGELOG.md")
+          notes = ""
+          if changelog.exists():
+              text = changelog.read_text("utf-8").replace("\r\n", "\n")
+              m = re.search(rf"(?ms)^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text)
+              if m:
+                  notes = m.group(1).strip()
+          if not notes:
+              notes = f"Release `{tag}` for Windows x64."
+
+          zip_name = f"ControllerToMouse-{tag}-windows-x64-portable.zip"
+          footer = f"""
+
+          ### Downloads
+
+          - `ControllerToMouse.exe`: standalone executable (stores settings in `%APPDATA%\\ControllerToMouse\\config.toml`).
+          - `{zip_name}`: portable package with `config.toml` pre-created next to the executable.
+          - `SHA256SUMS.txt`: SHA-256 checksums for both downloads.
+
+          ### Verification
+
+          Verify SHA-256 checksums in PowerShell:
+
+          ```powershell
+          Get-FileHash .\\ControllerToMouse.exe -Algorithm SHA256
+          ```
+
+          Verify GitHub build provenance attestation with GitHub CLI:
+
+          ```powershell
+          gh attestation verify .\\ControllerToMouse.exe --owner {os.environ["GITHUB_REPOSITORY_OWNER"]}
+          ```
+          """.strip()
+
+          pathlib.Path("dist/release-notes.md").write_text(notes + "\n\n" + footer + "\n", encoding="utf-8")
+          '@ | python -
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $zipPath = "dist\ControllerToMouse-$tag-windows-x64-portable.zip"
+          if (gh release view $tag 2>$null) {
+              gh release upload $tag "dist\ControllerToMouse.exe" $zipPath "dist\SHA256SUMS.txt" --clobber
+              gh release edit $tag --title "ControllerToMouse $tag" --notes-file "dist\release-notes.md"
+          } else {
+              gh release create $tag "dist\ControllerToMouse.exe" $zipPath "dist\SHA256SUMS.txt" --title "ControllerToMouse $tag" --notes-file "dist\release-notes.md"
+          }

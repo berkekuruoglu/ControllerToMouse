@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Build and test (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate bundled locales
+        shell: pwsh
+        run: |
+          @'
+          import pathlib, re, tomllib
+
+          locales_dir = pathlib.Path("locales")
+
+          def flatten(obj, prefix=""):
+              out = {}
+              for k, v in obj.items():
+                  key = f"{prefix}.{k}" if prefix else k
+                  if isinstance(v, dict):
+                      out.update(flatten(v, key))
+                  else:
+                      out[key] = v
+              return out
+
+          ref = flatten(tomllib.loads((locales_dir / "en.toml").read_text("utf-8")))
+          files = sorted(locales_dir.glob("*.toml"))
+          ok = True
+          for path in files:
+              raw = path.read_text("utf-8")
+              cur = flatten(tomllib.loads(raw))
+              missing = sorted(set(ref) - set(cur))
+              extra = sorted(set(cur) - set(ref))
+              placeholders = [
+                  k for k in sorted(set(ref) & set(cur))
+                  if sorted(re.findall(r"\{[^}]+\}", ref[k])) != sorted(re.findall(r"\{[^}]+\}", cur[k]))
+              ]
+              if missing or extra or placeholders:
+                  ok = False
+                  print(f"FAIL {path.name}: missing={missing} extra={extra} placeholders={placeholders}")
+          print(f"Validated {len(files)} locale files ({len(ref)} keys each).")
+          raise SystemExit(0 if ok else 1)
+          '@ | python -
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Build release executable
+        run: cargo build --release --locked
