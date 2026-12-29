@@ -259,6 +259,10 @@ pub struct SystemPageStrings {
     pub file_actions_note: String,
     pub open_file_button: String,
     pub reload_button: String,
+    pub section_about: String,
+    pub version_title: String,
+    pub version_note: String,
+    pub releases_button: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -477,6 +481,8 @@ mod tests {
             let s = strings(lang);
             assert!(!s.home.mode_active.is_empty());
             assert!(!s.tray.quit.is_empty());
+            assert!(s.system_page.version_title.contains("{version}"));
+            assert!(!s.system_page.releases_button.is_empty());
             for &(btn, _) in crate::state::Buttons::ALL_NAMED {
                 assert!(!s.button_label(btn).is_empty());
             }

@@ -137,6 +137,10 @@ file_actions_title = "Veiksmai su tekstiniu failu"
 file_actions_note = "Atidarykite config.toml rankiniam redagavimui arba iš naujo įkelkite pakeitimus iš disko"
 open_file_button = "Atidaryti failą"
 reload_button = "Įkelti iš naujo"
+section_about = "Apie"
+version_title = "ControllerToMouse v{version}"
+version_note = "Veikia vietoje be jokių tinklo užklausų"
+releases_button = "Leidimai"
 
 [errors]
 config_read_failed = "Nepavyko perskaityti config.toml; naudojami numatytieji nustatymai."

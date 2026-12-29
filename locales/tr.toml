@@ -137,6 +137,10 @@ file_actions_title = "Metin dosyası işlemleri"
 file_actions_note = "Gelişmiş düzenleme için dosyayı açabilir veya diskten yeniden yükleyebilirsin"
 open_file_button = "Dosyayı aç"
 reload_button = "Yeniden yükle"
+section_about = "Hakkında"
+version_title = "ControllerToMouse v{version}"
+version_note = "Yerel olarak çalışır, ağ isteği yapmaz"
+releases_button = "Sürümler"
 
 [errors]
 config_read_failed = "config.toml okunamadı, varsayılan değerler kullanılıyor."

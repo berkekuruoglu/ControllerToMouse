@@ -67,6 +67,32 @@ fn main() {
 
     let args: Vec<String> = std::env::args().collect();
 
+    // Sürüm çıktısı: `ControllerToMouse.exe --version`
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        unsafe {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+        println!("ControllerToMouse {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+
+    // Varsayılan yapılandırma dosyası üretme: `ControllerToMouse.exe --write-default-config <yol>`
+    if let Some(pos) = args.iter().position(|a| a == "--write-default-config") {
+        unsafe {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+        let Some(target) = args.get(pos + 1) else {
+            eprintln!("error: --write-default-config requires an output path");
+            std::process::exit(1);
+        };
+        if let Err(err) = config::save_with_header(&PathBuf::from(target), &config::Config::default())
+        {
+            eprintln!("error: failed to write default config: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     // Terminal tanılama modu: `ControllerToMouse.exe --probe`
     if args.iter().any(|a| a == "--probe") {
         run_probe_mode();
@@ -130,7 +156,7 @@ fn main() {
                 combo_label,
                 autostart::is_enabled(),
             )
-            .map_err(|e| std::io::Error::other(e))?;
+            .map_err(std::io::Error::other)?;
 
             let (menu_tx, menu_rx) = mpsc::channel::<MenuEvent>();
             let menu_tx = Mutex::new(menu_tx);

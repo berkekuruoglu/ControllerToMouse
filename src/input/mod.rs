@@ -44,7 +44,7 @@ impl InputHub {
         let all_states = x_states
             .into_iter()
             .map(|(_, s)| s)
-            .chain(hid_states.into_iter());
+            .chain(hid_states);
 
         for s in all_states {
             merged.buttons = merged.buttons.union(s.buttons);

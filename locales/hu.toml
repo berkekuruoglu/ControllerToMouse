@@ -137,6 +137,10 @@ file_actions_title = "Szövegfájl műveletek"
 file_actions_note = "Nyisd meg a config.toml fájlt kézi szerkesztéshez, vagy töltsd újra a módosításokat a lemezről"
 open_file_button = "Fájl megnyitása"
 reload_button = "Újratöltés"
+section_about = "Névjegy"
+version_title = "ControllerToMouse v{version}"
+version_note = "Helyben fut, hálózati kérések nélkül"
+releases_button = "Kiadások"
 
 [errors]
 config_read_failed = "Nem sikerült beolvasni a config.toml fájlt; az alapértelmezett beállítások lépnek érvénybe."

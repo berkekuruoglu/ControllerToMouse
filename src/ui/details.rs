@@ -524,7 +524,7 @@ fn show_bindings_detail(
                 ];
                 let wide = ui.layout().main_dir() == egui::Direction::RightToLeft;
                 let iter: Vec<_> = if wide {
-                    presets.iter().copied().collect()
+                    presets.to_vec()
                 } else {
                     presets.iter().rev().copied().collect()
                 };
@@ -754,6 +754,26 @@ fn show_system_detail(
                     if theme::neutral_button(ui, &s.system_page.reload_button).clicked() {
                         actions.reload_config = true;
                     }
+                }
+            },
+        );
+    });
+
+    theme::section_heading(ui, &s.system_page.section_about);
+    theme::setting_group(ui, |ui| {
+        let version_title = s
+            .system_page
+            .version_title
+            .replace("{version}", env!("CARGO_PKG_VERSION"));
+        theme::setting_row(
+            ui,
+            None,
+            &version_title,
+            &s.system_page.version_note,
+            false,
+            |ui| {
+                if theme::neutral_button(ui, &s.system_page.releases_button).clicked() {
+                    actions.open_releases_page = true;
                 }
             },
         );

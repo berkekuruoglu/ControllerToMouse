@@ -137,6 +137,10 @@ file_actions_title = "Acciones del archivo de texto"
 file_actions_note = "Abre config.toml para editarlo manualmente o recarga los cambios desde el disco"
 open_file_button = "Abrir archivo"
 reload_button = "Recargar"
+section_about = "Acerca de"
+version_title = "ControllerToMouse v{version}"
+version_note = "Funciona en local sin peticiones de red"
+releases_button = "Versiones"
 
 [errors]
 config_read_failed = "No se pudo leer config.toml; se usarán los ajustes predeterminados."

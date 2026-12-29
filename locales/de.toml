@@ -137,6 +137,10 @@ file_actions_title = "Dateiaktionen"
 file_actions_note = "Öffne config.toml zum manuellen Bearbeiten oder lade Änderungen neu"
 open_file_button = "Datei öffnen"
 reload_button = "Neu laden"
+section_about = "Über"
+version_title = "ControllerToMouse v{version}"
+version_note = "Läuft lokal ohne Netzwerkanfragen"
+releases_button = "Releases"
 
 [errors]
 config_read_failed = "config.toml konnte nicht gelesen werden; es werden Standardeinstellungen verwendet."

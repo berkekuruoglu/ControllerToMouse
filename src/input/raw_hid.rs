@@ -225,17 +225,17 @@ impl RawHidReceiver {
 
 fn inspect_hid_device(hdevice: HANDLE) -> CachedHidDevice {
     // 1. Aygıt yolunda "IG_" varsa bu bir XInput köprüsüdür -> XInput arka ucuna bırak.
-    if let Some(name) = get_device_name(hdevice) {
-        if name.to_ascii_uppercase().contains("IG_") {
-            return CachedHidDevice {
-                ignored_xinput: true,
-                profile: HidProfile::Generic,
-                preparsed: Vec::new(),
-                axes: Vec::new(),
-                hat: None,
-                max_buttons: 0,
-            };
-        }
+    if let Some(name) = get_device_name(hdevice)
+        && name.to_ascii_uppercase().contains("IG_")
+    {
+        return CachedHidDevice {
+            ignored_xinput: true,
+            profile: HidProfile::Generic,
+            preparsed: Vec::new(),
+            axes: Vec::new(),
+            hat: None,
+            max_buttons: 0,
+        };
     }
 
     // 2. VID / PID oku ve profili belirle.

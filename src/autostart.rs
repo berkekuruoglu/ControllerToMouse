@@ -113,3 +113,19 @@ pub fn open_file_in_editor(path: &Path) {
         );
     }
 }
+
+/// Verilen URL'yi Windows'un varsayılan tarayıcısında açar.
+pub fn open_url(url: &str) {
+    let verb = to_wide_null("open");
+    let target = to_wide_null(url);
+    unsafe {
+        ShellExecuteW(
+            null_mut(),
+            verb.as_ptr(),
+            target.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}

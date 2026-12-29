@@ -69,46 +69,46 @@ fn normalize_xinput(raw: &XINPUT_STATE) -> GamepadState {
     let mut buttons = Buttons::NONE;
     let w = g.wButtons;
 
-    if (w & XINPUT_GAMEPAD_A as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_A) != 0 {
         buttons.insert(Buttons::SOUTH);
     }
-    if (w & XINPUT_GAMEPAD_B as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_B) != 0 {
         buttons.insert(Buttons::EAST);
     }
-    if (w & XINPUT_GAMEPAD_X as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_X) != 0 {
         buttons.insert(Buttons::WEST);
     }
-    if (w & XINPUT_GAMEPAD_Y as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_Y) != 0 {
         buttons.insert(Buttons::NORTH);
     }
-    if (w & XINPUT_GAMEPAD_LEFT_SHOULDER as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_LEFT_SHOULDER) != 0 {
         buttons.insert(Buttons::LB);
     }
-    if (w & XINPUT_GAMEPAD_RIGHT_SHOULDER as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0 {
         buttons.insert(Buttons::RB);
     }
-    if (w & XINPUT_GAMEPAD_BACK as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_BACK) != 0 {
         buttons.insert(Buttons::BACK);
     }
-    if (w & XINPUT_GAMEPAD_START as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_START) != 0 {
         buttons.insert(Buttons::START);
     }
-    if (w & XINPUT_GAMEPAD_LEFT_THUMB as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_LEFT_THUMB) != 0 {
         buttons.insert(Buttons::L3);
     }
-    if (w & XINPUT_GAMEPAD_RIGHT_THUMB as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_RIGHT_THUMB) != 0 {
         buttons.insert(Buttons::R3);
     }
-    if (w & XINPUT_GAMEPAD_DPAD_UP as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_DPAD_UP) != 0 {
         buttons.insert(Buttons::DPAD_UP);
     }
-    if (w & XINPUT_GAMEPAD_DPAD_DOWN as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_DPAD_DOWN) != 0 {
         buttons.insert(Buttons::DPAD_DOWN);
     }
-    if (w & XINPUT_GAMEPAD_DPAD_LEFT as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_DPAD_LEFT) != 0 {
         buttons.insert(Buttons::DPAD_LEFT);
     }
-    if (w & XINPUT_GAMEPAD_DPAD_RIGHT as u16) != 0 {
+    if (w & XINPUT_GAMEPAD_DPAD_RIGHT) != 0 {
         buttons.insert(Buttons::DPAD_RIGHT);
     }
 

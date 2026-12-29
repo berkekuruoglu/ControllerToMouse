@@ -137,6 +137,10 @@ file_actions_title = "Åtgärder för textfil"
 file_actions_note = "Öppna config.toml för manuell redigering eller ladda om ändringar från disk"
 open_file_button = "Öppna fil"
 reload_button = "Ladda om"
+section_about = "Om"
+version_title = "ControllerToMouse v{version}"
+version_note = "Körs lokalt utan nätverksförfrågningar"
+releases_button = "Versioner"
 
 [errors]
 config_read_failed = "Kunde inte läsa config.toml; standardinställningar används."

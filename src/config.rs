@@ -8,12 +8,12 @@ use crate::state::{Action, ButtonId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigWarning {
-    WriteFailed,
-    ReadFailed,
-    ParseFailed,
+    Write,
+    Read,
+    Parse,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub language: Language,
@@ -169,19 +169,6 @@ impl Default for BindingsConfig {
     }
 }
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            language: Language::default(),
-            cursor: CursorConfig::default(),
-            scroll: ScrollConfig::default(),
-            toggle: ToggleConfig::default(),
-            repeat: RepeatConfig::default(),
-            bindings: BindingsConfig::default(),
-        }
-    }
-}
-
 impl BindingsConfig {
     pub fn action_for(&self, id: ButtonId) -> Action {
         match id {
@@ -229,12 +216,12 @@ impl Config {
 /// 1) `.exe` yanında `config.toml` varsa (portable mod) onu kullanır.
 /// 2) Aksi halde `%APPDATA%\ControllerToMouse\config.toml` yolunu kullanır.
 pub fn resolve_config_path() -> PathBuf {
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(dir) = exe_path.parent() {
-            let portable = dir.join("config.toml");
-            if portable.exists() {
-                return portable;
-            }
+    if let Ok(exe_path) = std::env::current_exe()
+        && let Some(dir) = exe_path.parent()
+    {
+        let portable = dir.join("config.toml");
+        if portable.exists() {
+            return portable;
         }
     }
 
@@ -252,7 +239,7 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
     if !path.exists() {
         let default_cfg = Config::default();
         if save_with_header(path, &default_cfg).is_err() {
-            return (default_cfg, Some(ConfigWarning::WriteFailed));
+            return (default_cfg, Some(ConfigWarning::Write));
         }
         return (default_cfg, None);
     }
@@ -260,17 +247,17 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
     match fs::read_to_string(path) {
         Ok(text) => match toml::from_str::<Config>(&text) {
             Ok(cfg) => (cfg.sanitize(), None),
-            Err(_) => (Config::default(), Some(ConfigWarning::ParseFailed)),
+            Err(_) => (Config::default(), Some(ConfigWarning::Parse)),
         },
-        Err(_) => (Config::default(), Some(ConfigWarning::ReadFailed)),
+        Err(_) => (Config::default(), Some(ConfigWarning::Read)),
     }
 }
 
 pub fn save_with_header(path: &Path, cfg: &Config) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
     }
     let body = toml::to_string_pretty(cfg)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;

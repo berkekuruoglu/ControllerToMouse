@@ -37,6 +37,7 @@ pub struct UiActions {
     pub commit_config: bool,
     pub reload_config: bool,
     pub open_config_file: bool,
+    pub open_releases_page: bool,
     pub set_autostart: Option<bool>,
     pub resolve_banner: bool,
 }
@@ -92,9 +93,9 @@ pub struct LiveAppWiring {
 fn format_config_warning(warn: ConfigWarning, lang: Language) -> (String, Option<String>) {
     let s = i18n::strings(lang);
     let msg = match warn {
-        ConfigWarning::ReadFailed => s.errors.config_read_failed.clone(),
-        ConfigWarning::ParseFailed => s.errors.config_parse_failed.clone(),
-        ConfigWarning::WriteFailed => s.errors.config_write_failed.clone(),
+        ConfigWarning::Read => s.errors.config_read_failed.clone(),
+        ConfigWarning::Parse => s.errors.config_parse_failed.clone(),
+        ConfigWarning::Write => s.errors.config_write_failed.clone(),
     };
     (msg, Some(s.errors.action_reset_defaults.clone()))
 }
@@ -141,8 +142,10 @@ impl PanelApp {
             cc.egui_ctx.set_zoom_factor(scale);
         }
 
-        let mut cfg = Config::default();
-        cfg.language = demo.language;
+        let cfg = Config {
+            language: demo.language,
+            ..Default::default()
+        };
         let s = i18n::strings(cfg.language);
         let mut page = Page::Home;
         let mut banner_error = None;
@@ -438,13 +441,13 @@ impl PanelApp {
                     persist: true,
                 });
             }
-        } else if actions.preview_config {
-            if let Some(ref tx) = self.cmd_tx {
-                let _ = tx.send(WorkerCommand::ApplyConfig {
-                    config: self.cfg.clone(),
-                    persist: false,
-                });
-            }
+        } else if actions.preview_config
+            && let Some(ref tx) = self.cmd_tx
+        {
+            let _ = tx.send(WorkerCommand::ApplyConfig {
+                config: self.cfg.clone(),
+                persist: false,
+            });
         }
         if actions.reload_config {
             self.reload_from_disk();
@@ -452,6 +455,9 @@ impl PanelApp {
         if actions.open_config_file {
             let _ = config::load_or_create(&self.config_path);
             autostart::open_file_in_editor(&self.config_path);
+        }
+        if actions.open_releases_page {
+            autostart::open_url("https://github.com/berkekuruoglu/ControllerToMouse/releases");
         }
         if let Some(want) = actions.set_autostart {
             if self.demo.is_some() {
@@ -532,11 +538,12 @@ impl eframe::App for PanelApp {
         let ctx = ui.ctx().clone();
 
         // İlk görünür karede Windows 11 DWM yuvarlak köşeler ve koyu kenar uygula
-        if !self.dwm_applied && self.ui_visible.load(Ordering::Relaxed) {
-            if let Some(hwnd) = find_our_eframe_hwnd() {
-                theme::apply_windows11_dwm_chrome(hwnd);
-                self.dwm_applied = true;
-            }
+        if !self.dwm_applied
+            && self.ui_visible.load(Ordering::Relaxed)
+            && let Some(hwnd) = find_our_eframe_hwnd()
+        {
+            theme::apply_windows11_dwm_chrome(hwnd);
+            self.dwm_applied = true;
         }
 
         // Çerçevesiz kenar boyutlandırma
@@ -649,10 +656,10 @@ fn write_rgba_png(path: &std::path::Path, image: &ColorImage) -> std::io::Result
     write_png_chunk(&mut out, b"IDAT", &zlib);
     write_png_chunk(&mut out, b"IEND", &[]);
 
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
     }
     std::fs::write(path, out)
 }

@@ -226,7 +226,7 @@ pub fn render_icon_rgba(bg: [u8; 3], fg: [u8; 3]) -> Vec<u8> {
 }
 
 fn point_in_cursor_arrow(x: f32, y: f32) -> bool {
-    let in_head = x >= 10.0 && y >= 7.0 && y <= 23.0 && (x - 10.0) <= (y - 7.0) * 0.92 && {
+    let in_head = x >= 10.0 && (7.0..=23.0).contains(&y) && (x - 10.0) <= (y - 7.0) * 0.92 && {
         if y > 18.0 {
             x <= 10.0 + (23.0 - y) * 1.15
         } else {
@@ -236,7 +236,7 @@ fn point_in_cursor_arrow(x: f32, y: f32) -> bool {
 
     let dx = x - 15.0;
     let dy = y - 17.5;
-    let in_tail = y >= 17.0 && y <= 24.5 && (dx - dy * 0.52).abs() <= 1.65;
+    let in_tail = (17.0..=24.5).contains(&y) && (dx - dy * 0.52).abs() <= 1.65;
 
     in_head || in_tail
 }

@@ -137,6 +137,10 @@ file_actions_title = "Ενέργειες αρχείου κειμένου"
 file_actions_note = "Ανοίξτε το config.toml για χειροκίνητη επεξεργασία ή επαναφορτώστε τις αλλαγές από τον δίσκο"
 open_file_button = "Άνοιγμα αρχείου"
 reload_button = "Επαναφόρτωση"
+section_about = "Σχετικά"
+version_title = "ControllerToMouse v{version}"
+version_note = "Λειτουργεί τοπικά χωρίς αιτήματα δικτύου"
+releases_button = "Εκδόσεις"
 
 [errors]
 config_read_failed = "Δεν ήταν δυνατή η ανάγνωση του config.toml· χρησιμοποιούνται οι προεπιλεγμένες ρυθμίσεις."

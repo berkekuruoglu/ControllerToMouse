@@ -137,6 +137,10 @@ file_actions_title = "Akce s textovým souborem"
 file_actions_note = "Otevřete config.toml pro ruční úpravy nebo znovu načtěte změny z disku"
 open_file_button = "Otevřít soubor"
 reload_button = "Znovu načíst"
+section_about = "O aplikaci"
+version_title = "ControllerToMouse v{version}"
+version_note = "Běží lokálně bez síťových požadavků"
+releases_button = "Vydání"
 
 [errors]
 config_read_failed = "Nepodařilo se přečíst config.toml; použije se výchozí nastavení."

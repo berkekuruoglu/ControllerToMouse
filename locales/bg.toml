@@ -137,6 +137,10 @@ file_actions_title = "Действия с текстовия файл"
 file_actions_note = "Отворете config.toml за ръчно редактиране или презаредете промените от диска"
 open_file_button = "Отвори файла"
 reload_button = "Презареди"
+section_about = "За приложението"
+version_title = "ControllerToMouse v{version}"
+version_note = "Работи локално без мрежови заявки"
+releases_button = "Издания"
 
 [errors]
 config_read_failed = "Неуспешно четене на config.toml; използват се настройките по подразбиране."
