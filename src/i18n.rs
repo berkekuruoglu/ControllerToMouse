@@ -13,9 +13,12 @@ use crate::state::{Action, ButtonId};
 pub enum Language {
     #[default]
     En,
+    Cs,
     De,
+    El,
     Es,
     Fr,
+    Hu,
     Lt,
     Nl,
     Pl,
@@ -26,9 +29,12 @@ pub enum Language {
 impl Language {
     pub const ALL: &[Language] = &[
         Language::En,
+        Language::Cs,
         Language::De,
+        Language::El,
         Language::Es,
         Language::Fr,
+        Language::Hu,
         Language::Lt,
         Language::Nl,
         Language::Pl,
@@ -39,9 +45,12 @@ impl Language {
     pub fn from_code(code: &str) -> Option<Self> {
         match code.trim().to_ascii_lowercase().as_str() {
             "en" | "en-us" | "en-gb" => Some(Self::En),
+            "cs" | "cs-cz" => Some(Self::Cs),
             "de" | "de-de" | "de-at" | "de-ch" => Some(Self::De),
+            "el" | "el-gr" => Some(Self::El),
             "es" | "es-es" | "es-mx" | "es-419" => Some(Self::Es),
             "fr" | "fr-fr" | "fr-ca" => Some(Self::Fr),
+            "hu" | "hu-hu" => Some(Self::Hu),
             "lt" | "lt-lt" => Some(Self::Lt),
             "nl" | "nl-nl" | "nl-be" => Some(Self::Nl),
             "pl" | "pl-pl" => Some(Self::Pl),
@@ -54,9 +63,12 @@ impl Language {
     pub fn native_name(self) -> &'static str {
         match self {
             Self::En => "English",
+            Self::Cs => "Čeština",
             Self::De => "Deutsch",
+            Self::El => "Ελληνικά",
             Self::Es => "Español",
             Self::Fr => "Français",
+            Self::Hu => "Magyar",
             Self::Lt => "Lietuvių",
             Self::Nl => "Nederlands",
             Self::Pl => "Polski",
@@ -342,11 +354,25 @@ pub fn strings(lang: Language) -> &'static Strings {
                     .expect("locales/en.toml must be valid")
             })
         }
+        Language::Cs => {
+            static CS: OnceLock<Strings> = OnceLock::new();
+            CS.get_or_init(|| {
+                toml::from_str(include_str!("../locales/cs.toml"))
+                    .expect("locales/cs.toml must be valid")
+            })
+        }
         Language::De => {
             static DE: OnceLock<Strings> = OnceLock::new();
             DE.get_or_init(|| {
                 toml::from_str(include_str!("../locales/de.toml"))
                     .expect("locales/de.toml must be valid")
+            })
+        }
+        Language::El => {
+            static EL: OnceLock<Strings> = OnceLock::new();
+            EL.get_or_init(|| {
+                toml::from_str(include_str!("../locales/el.toml"))
+                    .expect("locales/el.toml must be valid")
             })
         }
         Language::Es => {
@@ -361,6 +387,13 @@ pub fn strings(lang: Language) -> &'static Strings {
             FR.get_or_init(|| {
                 toml::from_str(include_str!("../locales/fr.toml"))
                     .expect("locales/fr.toml must be valid")
+            })
+        }
+        Language::Hu => {
+            static HU: OnceLock<Strings> = OnceLock::new();
+            HU.get_or_init(|| {
+                toml::from_str(include_str!("../locales/hu.toml"))
+                    .expect("locales/hu.toml must be valid")
             })
         }
         Language::Lt => {

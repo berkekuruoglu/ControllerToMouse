@@ -1,6 +1,6 @@
 # Contributing translations
 
-ControllerToMouse keeps all UI panel labels, tray menu items, tooltips, and error messages in TOML files under `locales/`. English (`locales/en.toml`) is the reference file, and German (`de`), Spanish (`es`), French (`fr`), Lithuanian (`lt`), Dutch (`nl`), Polish (`pl`), Turkish (`tr`), and Ukrainian (`uk`) are bundled.
+ControllerToMouse keeps all UI panel labels, tray menu items, tooltips, and error messages in TOML files under `locales/`. English (`locales/en.toml`) is the reference file, and Czech (`cs`), German (`de`), Greek (`el`), Spanish (`es`), French (`fr`), Hungarian (`hu`), Lithuanian (`lt`), Dutch (`nl`), Polish (`pl`), Turkish (`tr`), and Ukrainian (`uk`) are bundled.
 
 ## Add a new language
 

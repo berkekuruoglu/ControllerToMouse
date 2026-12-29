@@ -277,7 +277,7 @@ pub fn save_with_header(path: &Path, cfg: &Config) -> std::io::Result<()> {
     let content = format!(
         "# ControllerToMouse configuration file\n\
          # After editing manually, select 'Reload config' from the system tray menu.\n\
-         # Languages: en, de, es, fr, lt, nl, pl, tr, uk\n\
+         # Languages: en, cs, de, el, es, fr, hu, lt, nl, pl, tr, uk\n\
          # Valid actions: none, mouse_left, mouse_right, mouse_middle, mouse_back, mouse_forward,\n\
          #   key_enter, key_escape, key_up, key_down, key_left, key_right, key_backspace,\n\
          #   key_tab, key_space, volume_up, volume_down, volume_mute, media_play_pause\n\
