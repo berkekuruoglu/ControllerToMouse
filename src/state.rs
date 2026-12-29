@@ -1,21 +1,20 @@
 use serde::{Deserialize, Serialize};
 
-/// Kontrolcü üzerindeki standartlaştırılmış dijital tuşların bit bayrakları.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Buttons(pub u32);
 
 impl Buttons {
     pub const NONE: Self = Self(0);
-    pub const SOUTH: Self = Self(1 << 0); // Xbox A / PS Cross
-    pub const EAST: Self = Self(1 << 1); // Xbox B / PS Circle
-    pub const WEST: Self = Self(1 << 2); // Xbox X / PS Square
-    pub const NORTH: Self = Self(1 << 3); // Xbox Y / PS Triangle
+    pub const SOUTH: Self = Self(1 << 0);
+    pub const EAST: Self = Self(1 << 1);
+    pub const WEST: Self = Self(1 << 2);
+    pub const NORTH: Self = Self(1 << 3);
     pub const LB: Self = Self(1 << 4);
     pub const RB: Self = Self(1 << 5);
-    pub const BACK: Self = Self(1 << 6); // View / Share / Select
-    pub const START: Self = Self(1 << 7); // Menu / Options
-    pub const L3: Self = Self(1 << 8); // Sol analog basma
-    pub const R3: Self = Self(1 << 9); // Sağ analog basma
+    pub const BACK: Self = Self(1 << 6);
+    pub const START: Self = Self(1 << 7);
+    pub const L3: Self = Self(1 << 8);
+    pub const R3: Self = Self(1 << 9);
     pub const DPAD_UP: Self = Self(1 << 10);
     pub const DPAD_DOWN: Self = Self(1 << 11);
     pub const DPAD_LEFT: Self = Self(1 << 12);
@@ -59,7 +58,6 @@ impl Buttons {
     }
 }
 
-/// Yapılandırma dosyasında kullanılan tuş kimlikleri.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ButtonId {
@@ -119,7 +117,6 @@ impl ButtonId {
     }
 }
 
-/// Bir kontrolcü tuşuna atanabilecek fare veya klavye eylemleri.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
@@ -167,7 +164,6 @@ impl Action {
         Self::MediaPlayPause,
     ];
 
-    /// Basılı tutulduğunda yazılımsal klavye tekrarı (key-repeat) uygulanacak eylemler.
     pub fn supports_repeat(self) -> bool {
         matches!(
             self,
@@ -182,12 +178,6 @@ impl Action {
     }
 }
 
-/// Tüm arka uçlardan (XInput + Raw HID) normalize edilmiş tekil kontrolcü anlık görüntüsü.
-///
-/// Eksen kuralı:
-/// - `lx`, `rx`: `-1.0` (sol) .. `+1.0` (sağ)
-/// - `ly`, `ry`: `-1.0` (aşağı) .. `+1.0` (yukarı)
-/// - `lt`, `rt`: `0.0` (bırakılmış) .. `1.0` (tam basılı)
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GamepadState {
     pub lx: f32,
@@ -199,7 +189,6 @@ pub struct GamepadState {
     pub buttons: Buttons,
 }
 
-/// Uygulamanın sistem tepsisinde gösterilecek çalışma durumu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppStatus {
     Active,
@@ -207,40 +196,32 @@ pub enum AppStatus {
     NoController,
 }
 
-/// Kontrolcünün arayüzde gösterilen anlık canlı değerleri.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct LiveTelemetry {
-    /// Sol çubuk sapma büyüklüğü (0.0 .. 1.0).
     pub left_mag: f32,
-    /// Sağ çubuk sapma büyüklüğü (0.0 .. 1.0).
     pub right_mag: f32,
-    /// Sol tetik basma oranı (0.0 .. 1.0).
     pub lt: f32,
-    /// Sağ tetik basma oranı (0.0 .. 1.0).
     pub rt: f32,
-    /// Anlık hesaplanan imleç hızı (piksel / saniye).
     pub cursor_pps: f32,
-    /// Anlık hesaplanan kaydırma hızı (adım / saniye).
     pub scroll_tps: f32,
-    /// LT/RT tetiklerinden gelen anlık hız çarpanı.
     pub speed_scale: f32,
-    /// Anlık basılı kontrolcü tuşları.
     pub buttons: Buttons,
 }
 
-/// Arka plan işçisinin sistem tepsisi ve ayar paneline ilettiği özet bilgi.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StatusSnapshot {
     pub status: AppStatus,
+    pub manually_paused: bool,
     pub connected_count: usize,
     pub has_rumble: bool,
     pub telemetry: LiveTelemetry,
 }
 
 impl StatusSnapshot {
-    /// Sistem tepsisi simgesi ve araç ipucunu etkileyen alanların değişip değişmediğini kontrol eder.
     pub fn tray_eq(&self, other: &Self) -> bool {
-        self.status == other.status && self.connected_count == other.connected_count
+        self.status == other.status
+            && self.manually_paused == other.manually_paused
+            && self.connected_count == other.connected_count
     }
 }
 
@@ -248,9 +229,30 @@ impl Default for StatusSnapshot {
     fn default() -> Self {
         Self {
             status: AppStatus::NoController,
+            manually_paused: false,
             connected_count: 0,
             has_rumble: false,
             telemetry: LiveTelemetry::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_eq_detects_manual_pause_while_disconnected() {
+        let a = StatusSnapshot {
+            status: AppStatus::NoController,
+            manually_paused: false,
+            connected_count: 0,
+            ..Default::default()
+        };
+        let b = StatusSnapshot {
+            manually_paused: true,
+            ..a.clone()
+        };
+        assert!(!a.tray_eq(&b));
     }
 }

@@ -9,9 +9,6 @@ use eframe::egui::{
 use crate::i18n::ChromeStrings;
 use crate::state::AppStatus;
 
-// ---------------------------------------------------------------------------
-// Ölçü sabitleri (SKILL.md masaüstü panel standartları)
-// ---------------------------------------------------------------------------
 pub const WINDOW_DEFAULT: [f32; 2] = [760.0, 640.0];
 pub const WINDOW_MIN: [f32; 2] = [600.0, 480.0];
 pub const PAGE_MARGIN: f32 = 20.0;
@@ -35,9 +32,6 @@ pub const ICON_ROW: f32 = 20.0;
 pub const ICON_INLINE: f32 = 16.0;
 pub const ANIM_SECS: f32 = 0.12;
 
-// ---------------------------------------------------------------------------
-// Yazı boyutları (yalnızca 4 boyut, tek aile, Regular + SemiBold)
-// ---------------------------------------------------------------------------
 pub const FONT_NOTE: f32 = 12.0;
 pub const FONT_BODY: f32 = 14.0;
 pub const FONT_TITLE: f32 = 20.0;
@@ -53,9 +47,6 @@ pub fn font_semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(Arc::from(SEMIBOLD_FAMILY)))
 }
 
-// ---------------------------------------------------------------------------
-// Renk paleti (sadece koyu tema, tamamen opak önceden karıştırılmış renkler)
-// ---------------------------------------------------------------------------
 pub const BG_BASE: Color32 = Color32::from_rgb(0x0F, 0x11, 0x16);
 pub const SURFACE_GROUP: Color32 = Color32::from_rgb(0x1C, 0x1F, 0x27);
 pub const SURFACE_ROW_HOVER: Color32 = Color32::from_rgb(0x22, 0x26, 0x30);
@@ -83,7 +74,6 @@ pub const BAR_TRACK_DARK: Color32 = Color32::from_rgb(0x13, 0x16, 0x1D);
 pub const BAR_INACTIVE_FILL: Color32 = Color32::from_rgb(0x47, 0x4F, 0x62);
 pub const BAR_THRESHOLD_LINE: Color32 = Color32::from_rgb(0xAE, 0xB5, 0xC4);
 
-/// İki opak rengi karıştırarak yine opak bir renk üretir (yarı saydam pus oluşturmaz).
 pub const fn blend_opaque(base: Color32, tint: Color32, alpha_pct: u16) -> Color32 {
     let inv = 100 - alpha_pct;
     let r = (base.r() as u16 * inv + tint.r() as u16 * alpha_pct) / 100;
@@ -92,7 +82,6 @@ pub const fn blend_opaque(base: Color32, tint: Color32, alpha_pct: u16) -> Color
     Color32::from_rgb(r as u8, g as u8, b as u8)
 }
 
-/// Duruma göre üst bölge, vurgu ve vurgu üstü metin renkleri.
 #[derive(Debug, Clone, Copy)]
 pub struct ModeColors {
     pub accent: Color32,
@@ -136,7 +125,6 @@ pub fn mode_colors(status: AppStatus) -> ModeColors {
     }
 }
 
-/// Sistem Segoe UI yazı tiplerini (Regular + SemiBold) ve koyu tema görsellerini kurar.
 pub fn configure_context(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
 
@@ -223,9 +211,6 @@ pub fn configure_context(ctx: &egui::Context) {
     ctx.set_global_style(style);
 }
 
-// ---------------------------------------------------------------------------
-// Metin yardımcıları
-// ---------------------------------------------------------------------------
 pub fn text_title(s: impl Into<String>) -> RichText {
     RichText::new(s).font(font_semibold(FONT_TITLE)).color(TEXT_PRIMARY)
 }
@@ -246,9 +231,6 @@ pub fn text_metric(s: impl Into<String>, color: Color32) -> RichText {
     RichText::new(s).font(font_semibold(FONT_METRIC)).color(color)
 }
 
-// ---------------------------------------------------------------------------
-// Tutarlı çizgi simgeleri (Lucide benzeri, emoji kullanmaz, her DPI'da net)
-// ---------------------------------------------------------------------------
 #[derive(Debug, Clone, Copy)]
 pub enum IconKind {
     Gamepad,
@@ -282,10 +264,8 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, kind: IconKind, color: Co
                 stroke,
                 StrokeKind::Inside,
             );
-            // Sol artı
             painter.line_segment([p(0.24, 0.53), p(0.40, 0.53)], stroke);
             painter.line_segment([p(0.32, 0.45), p(0.32, 0.61)], stroke);
-            // Sağ iki nokta
             painter.circle_filled(p(0.66, 0.47), w * 0.055, color);
             painter.circle_filled(p(0.75, 0.57), w * 0.055, color);
         }
@@ -332,7 +312,6 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, kind: IconKind, color: Co
         }
         IconKind::Power => {
             painter.line_segment([p(0.50, 0.14), p(0.50, 0.46)], stroke);
-            // Açık yay (saat 1:30'dan 10:30'a)
             let steps = 18;
             let r = w * 0.34;
             let c = rect.center() + vec2(0.0, w * 0.04);
@@ -389,12 +368,6 @@ pub fn draw_icon(ui: &mut Ui, size: f32, kind: IconKind, color: Color32) {
     paint_icon(ui.painter(), rect, kind, color);
 }
 
-// ---------------------------------------------------------------------------
-// Ortak bileşenler (tüm sayfalar yalnızca bunları kullanır)
-// ---------------------------------------------------------------------------
-
-/// İçeriği en fazla `MAX_CONTENT_WIDTH` genişlikte yatay olarak tam ortalar
-/// (tam ekran / geniş pencerelerde `i8` taşması olmadan sol-sağ tam simetrik kalır).
 pub fn centered_content(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     let avail = ui.available_width();
     let target = (avail - PAGE_MARGIN * 2.0).clamp(240.0, MAX_CONTENT_WIDTH);
@@ -417,14 +390,12 @@ pub fn centered_content(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     });
 }
 
-/// Bölüm başlığı (üst 24, alt 8 boşluk, 14 SemiBold).
 pub fn section_heading(ui: &mut Ui, title: &str) {
     ui.add_space(SECTION_TOP_GAP);
     ui.label(text_section(title));
     ui.add_space(SECTION_BOTTOM_GAP);
 }
 
-/// İlgili satırları tek grup yüzeyi içinde toplar; her satır için ayrı kart oluşturmaz.
 pub fn setting_group(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
     Frame::NONE
         .fill(SURFACE_GROUP)
@@ -437,7 +408,6 @@ pub fn setting_group(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
         });
 }
 
-/// Grup içindeki satırlar arasında ince yatay ayırıcı.
 pub fn row_divider(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().line_segment(
@@ -449,8 +419,6 @@ pub fn row_divider(ui: &mut Ui) {
     );
 }
 
-/// Standart satır: solda simge + başlık + kısa not, sağda denetim (dar pencerede alta iner).
-/// `clickable_detail` verilirse satır sonunda `>` oku gösterir ve tıklandığında `true` döner.
 pub fn setting_row(
     ui: &mut Ui,
     icon: Option<IconKind>,
@@ -497,7 +465,6 @@ pub fn setting_row(
                 });
             } else {
                 ui.horizontal(|ui| {
-                    // Sol blok: simge + ad + not
                     if let Some(kind) = icon {
                         draw_icon(ui, ICON_ROW, kind, TEXT_MUTED);
                         ui.add_space(6.0);
@@ -510,7 +477,6 @@ pub fn setting_row(
                         }
                     });
 
-                    // Sağ blok: denetim + isteğe bağlı ayrıntı oku
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         if clickable_detail {
                             if detail_arrow_button(ui, title).clicked() {
@@ -527,7 +493,6 @@ pub fn setting_row(
     open_detail
 }
 
-/// Yalnızca değer gösteren kompakt satır (en az 42 px).
 pub fn value_row(ui: &mut Ui, label: &str, value: &str) {
     Frame::NONE
         .inner_margin(Margin::symmetric(14, 9))
@@ -543,7 +508,6 @@ pub fn value_row(ui: &mut Ui, label: &str, value: &str) {
         });
 }
 
-/// Ayrıntı sayfasına giden nötr ok düğmesi (klavye odaklı ve erişilebilir).
 pub fn detail_arrow_button(ui: &mut Ui, label: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(BUTTON_HEIGHT, BUTTON_HEIGHT), Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
@@ -573,7 +537,6 @@ pub fn detail_arrow_button(ui: &mut Ui, label: &str) -> Response {
     resp
 }
 
-/// Sıradan nötr komut düğmesi (renk yalnızca durum anlatır; komut düğmeleri hep nötrdür).
 pub fn neutral_button(ui: &mut Ui, label: &str) -> Response {
     let galley = ui
         .painter()
@@ -613,7 +576,6 @@ pub fn neutral_button(ui: &mut Ui, label: &str) -> Response {
     resp
 }
 
-/// Satır içi hızlı seçim düğmesi (seçiliyse vurgu rengi, değilse nötr).
 pub fn choice_pill(
     ui: &mut Ui,
     label: &str,
@@ -664,7 +626,6 @@ pub fn choice_pill(
     resp
 }
 
-/// Üst bölgedeki ana mod seçim düğmesi (köşe 8, simge 20, seçili olan vurgu rengiyle boyalı).
 pub fn primary_mode_choice(
     ui: &mut Ui,
     label: &str,
@@ -727,7 +688,6 @@ pub fn primary_mode_choice(
     resp
 }
 
-/// Erişilebilir, klavye odaklı iki durumlu anahtar (switch toggle).
 pub fn toggle_switch(ui: &mut Ui, on: &mut bool, label: &str, accent: Color32) -> Response {
     let desired = vec2(44.0, 24.0);
     let (rect, mut resp) = ui.allocate_exact_size(desired, Sense::click());
@@ -761,8 +721,6 @@ pub fn toggle_switch(ui: &mut Ui, on: &mut bool, label: &str, accent: Color32) -
     resp
 }
 
-/// Akılda kalacak öğe: Düz yatay canlı sapma çubuğu + ince ölü bölge eşik çizgisi.
-/// Sapma ölü bölgeyi geçtiği anda çubuk vurgu rengine döner.
 pub fn live_threshold_bar(
     ui: &mut Ui,
     fraction: f32,
@@ -775,7 +733,6 @@ pub fn live_threshold_bar(
     let (rect, _) = ui.allocate_exact_size(vec2(width, 10.0), Sense::hover());
     let painter = ui.painter();
 
-    // Zemin rayı
     painter.rect_filled(rect, CornerRadius::same(5), track_bg);
 
     let frac = if connected { fraction.clamp(0.0, 1.0) } else { 0.0 };
@@ -789,7 +746,6 @@ pub fn live_threshold_bar(
         painter.rect_filled(fill_rect, CornerRadius::same(5), fill_color);
     }
 
-    // Ölü bölge sınır çizgisi (ince dikey çizgi, çubuğun üstünden/altından hafif taşar)
     if dz > 0.01 {
         let x = rect.left() + rect.width() * dz;
         let line_color = if crossed { TEXT_PRIMARY } else { BAR_THRESHOLD_LINE };
@@ -800,7 +756,6 @@ pub fn live_threshold_bar(
     }
 }
 
-/// Hata veya uyarı şeridi - ne olduğunu ve çözüm düğmesini net gösterir.
 pub fn error_banner(
     ui: &mut Ui,
     message: &str,
@@ -834,17 +789,16 @@ pub fn error_banner(
     action_clicked
 }
 
-/// Çerçevesiz üst başlık çubuğu: sürükleme, çift tıklamayla büyütme, `_ [] X` düğmeleri.
 pub fn window_chrome_bar(
     ui: &mut Ui,
     chrome: &ChromeStrings,
     left_contents: impl FnOnce(&mut Ui),
     status_badge: impl FnOnce(&mut Ui),
-) {
+) -> bool {
+    let mut close_clicked = false;
     let bar_h = 40.0;
     let (bar_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), bar_h), Sense::hover());
 
-    // Pencere sürükleme ve çift tıklamayla büyütme alanı (sağdaki 3 düğme hariç)
     let controls_w = 122.0;
     let drag_rect = Rect::from_min_max(
         bar_rect.min,
@@ -866,7 +820,7 @@ pub fn window_chrome_bar(
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(8.0);
                 if chrome_button(ui, IconKind::Close, &chrome.hide_to_tray, true).clicked() {
-                    ui.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                    close_clicked = true;
                 }
                 let is_max = ui.input(|i| i.viewport().maximized.unwrap_or(false));
                 if chrome_button(ui, IconKind::Maximize, &chrome.maximize, false).clicked() {
@@ -880,6 +834,8 @@ pub fn window_chrome_bar(
             });
         });
     });
+
+    close_clicked
 }
 
 fn chrome_button(ui: &mut Ui, kind: IconKind, label: &str, is_close: bool) -> Response {
@@ -909,7 +865,6 @@ fn chrome_button(ui: &mut Ui, kind: IconKind, label: &str, is_close: bool) -> Re
     resp
 }
 
-/// Çerçevesiz pencerede 8 yönden kenar boyutlandırma etkileşimini ekler.
 pub fn handle_window_resize_borders(ctx: &egui::Context) {
     if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
         return;
@@ -947,7 +902,6 @@ pub fn handle_window_resize_borders(ctx: &egui::Context) {
     }
 }
 
-/// Windows 11 DWM yuvarlatılmış köşeler ve koyu kenar çizgisi uygular.
 pub fn apply_windows11_dwm_chrome(hwnd: isize) {
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::Graphics::Dwm::{
@@ -973,7 +927,6 @@ pub fn apply_windows11_dwm_chrome(hwnd: isize) {
             &round as *const _ as *const _,
             std::mem::size_of::<u32>() as u32,
         );
-        // COLORREF: 0x00BBGGRR (#313541 -> R=0x31, G=0x35, B=0x41)
         let border_color: u32 = 0x0041_3531;
         DwmSetWindowAttribute(
             hwnd as HWND,
@@ -993,7 +946,6 @@ fn draw_focus_ring(painter: &egui::Painter, rect: Rect, radius: CornerRadius) {
     );
 }
 
-/// Değer okunamıyorsa `–`, okunuyorsa biçimlendirilmiş sayıyı gösteren küçük etiket.
 pub fn status_pill(ui: &mut Ui, icon: IconKind, icon_color: Color32, text: &str) {
     ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -1002,7 +954,6 @@ pub fn status_pill(ui: &mut Ui, icon: IconKind, icon_color: Color32, text: &str)
     });
 }
 
-/// Düğme benzeri geri dönüş başlığı (ayrıntı sayfalarının üstünde).
 pub fn detail_header_back(ui: &mut Ui, title: &str, back_label: &str) -> bool {
     let mut go_back = false;
     ui.horizontal(|ui| {
@@ -1037,7 +988,6 @@ pub fn detail_header_back(ui: &mut Ui, title: &str, back_label: &str) -> bool {
     go_back
 }
 
-/// Kaydırıcı (slider) - sürüklerken anlık önizleme, bırakınca `committed = true` döner.
 pub fn preview_slider(
     ui: &mut Ui,
     value: &mut f64,
@@ -1050,17 +1000,28 @@ pub fn preview_slider(
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
+        let before = *value;
         let resp = ui.add(
             egui::Slider::new(value, range)
                 .step_by(step)
                 .show_value(false)
                 .trailing_fill(true),
         );
-        if resp.changed() {
+        let interacted = resp.dragged()
+            || resp.drag_stopped()
+            || resp.clicked()
+            || resp.has_focus()
+            || resp.lost_focus();
+        let value_moved = (*value - before).abs() > 1e-9;
+
+        if interacted && resp.changed() && value_moved {
             changed = true;
         }
-        if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
+        if resp.drag_stopped() || (changed && !resp.dragged()) {
             committed = true;
+        }
+        if !interacted {
+            *value = before;
         }
         ui.allocate_ui_with_layout(
             vec2(68.0, BUTTON_HEIGHT),
@@ -1074,7 +1035,6 @@ pub fn preview_slider(
     (changed, committed)
 }
 
-/// Düz yatay küçük bilgi çubuğu (ör. tetik önizlemesi için).
 pub fn small_meter_row(ui: &mut Ui, label: &str, value_text: &str, frac: f32, deadzone: f32, accent: Color32) {
     ui.horizontal(|ui| {
         ui.label(text_note(label));

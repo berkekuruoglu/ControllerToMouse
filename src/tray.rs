@@ -4,7 +4,6 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use crate::i18n::{self, Language};
 use crate::state::{AppStatus, StatusSnapshot};
 
-/// System tray menu item identifiers.
 pub struct TrayMenuIds {
     pub open_panel: MenuId,
     pub toggle: MenuId,
@@ -14,7 +13,6 @@ pub struct TrayMenuIds {
     pub quit: MenuId,
 }
 
-/// Manages the system tray icon, tooltip, and localized context menu.
 pub struct TrayController {
     tray: TrayIcon,
     status_item: MenuItem,
@@ -133,7 +131,13 @@ impl TrayController {
         let count_str = snap.connected_count.to_string();
         let combo = &self.combo_label;
 
-        let (icon, status_text, tooltip, toggle_text) = match snap.status {
+        let toggle_text = if snap.manually_paused {
+            s.tray.resume.replace("{combo}", combo)
+        } else {
+            s.tray.pause.replace("{combo}", combo)
+        };
+
+        let (icon, status_text, tooltip) = match snap.status {
             AppStatus::Active => (
                 &self.icon_active,
                 s.status.tray_active.replace("{count}", &count_str),
@@ -141,19 +145,16 @@ impl TrayController {
                     .tooltip_active
                     .replace("{count}", &count_str)
                     .replace("{combo}", combo),
-                s.tray.pause.replace("{combo}", combo),
             ),
             AppStatus::ManuallyPaused => (
                 &self.icon_paused,
                 s.status.tray_paused.replace("{count}", &count_str),
                 s.status.tooltip_paused.replace("{combo}", combo),
-                s.tray.resume.replace("{combo}", combo),
             ),
             AppStatus::NoController => (
                 &self.icon_disconnected,
                 s.status.tray_disconnected.clone(),
                 s.status.tooltip_disconnected.clone(),
-                s.tray.pause.replace("{combo}", combo),
             ),
         };
 
@@ -177,7 +178,6 @@ fn build_status_icon(bg: [u8; 3], fg: [u8; 3]) -> Result<Icon, String> {
     Icon::from_rgba(rgba, 32, 32).map_err(|e| e.to_string())
 }
 
-/// Generates a crisp 32x32 RGBA status icon (reused for both tray and window icon).
 pub fn render_icon_rgba(bg: [u8; 3], fg: [u8; 3]) -> Vec<u8> {
     const SIZE: usize = 32;
     let mut rgba = vec![0u8; SIZE * SIZE * 4];

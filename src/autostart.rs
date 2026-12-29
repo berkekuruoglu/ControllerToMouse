@@ -21,8 +21,37 @@ fn to_wide_null(s: &str) -> Vec<u16> {
         .collect()
 }
 
-/// Uygulamanın Windows başlangıcında otomatik çalışacak şekilde kayıtlı olup olmadığını döner.
+pub fn expected_command(exe: &Path) -> String {
+    format!("\"{}\" --minimized", exe.display())
+}
+
+pub fn command_matches_exe(reg_value: &str, exe: &Path) -> bool {
+    let trimmed = reg_value.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let stored_exe = if let Some(rest) = trimmed.strip_prefix('"') {
+        match rest.find('"') {
+            Some(end) => &rest[..end],
+            None => return false,
+        }
+    } else {
+        trimmed.split_whitespace().next().unwrap_or("")
+    };
+    stored_exe.eq_ignore_ascii_case(&exe.to_string_lossy())
+}
+
 pub fn is_enabled() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Some(reg_value) = read_registered_command() else {
+        return false;
+    };
+    command_matches_exe(&reg_value, &exe)
+}
+
+fn read_registered_command() -> Option<String> {
     let subkey = to_wide_null(RUN_SUBKEY);
     let value = to_wide_null(VALUE_NAME);
     let mut hkey: HKEY = null_mut();
@@ -31,22 +60,40 @@ pub fn is_enabled() -> bool {
         if RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey)
             != ERROR_SUCCESS
         {
-            return false;
+            return None;
         }
+        let mut reg_type = 0u32;
+        let mut byte_len = 0u32;
         let status = RegQueryValueExW(
             hkey,
             value.as_ptr(),
             null_mut(),
+            &mut reg_type,
             null_mut(),
+            &mut byte_len,
+        );
+        if status != ERROR_SUCCESS || reg_type != REG_SZ || byte_len < 2 {
+            RegCloseKey(hkey);
+            return None;
+        }
+        let mut buf = vec![0u16; (byte_len as usize).div_ceil(2)];
+        let status2 = RegQueryValueExW(
+            hkey,
+            value.as_ptr(),
             null_mut(),
-            null_mut(),
+            &mut reg_type,
+            buf.as_mut_ptr() as *mut u8,
+            &mut byte_len,
         );
         RegCloseKey(hkey);
-        status == ERROR_SUCCESS
+        if status2 != ERROR_SUCCESS {
+            return None;
+        }
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..end]))
     }
 }
 
-/// Windows ile otomatik başlatmayı etkinleştirir veya kaldırır (`HKCU\...\Run`).
 pub fn set_enabled(enable: bool) -> Result<(), String> {
     let subkey = to_wide_null(RUN_SUBKEY);
     let value = to_wide_null(VALUE_NAME);
@@ -67,7 +114,7 @@ pub fn set_enabled(enable: bool) -> Result<(), String> {
         let result = if enable {
             let exe = std::env::current_exe()
                 .map_err(|e| format!("Executable path unavailable ({e})"))?;
-            let command = format!("\"{}\" --minimized", exe.display());
+            let command = expected_command(&exe);
             let data = to_wide_null(&command);
             let byte_len = (data.len() * std::mem::size_of::<u16>()) as u32;
             let status = RegSetValueExW(
@@ -86,7 +133,6 @@ pub fn set_enabled(enable: bool) -> Result<(), String> {
         } else {
             let status = RegDeleteValueW(hkey, value.as_ptr());
             if status == ERROR_SUCCESS || status == 2 {
-                // 2 = ERROR_FILE_NOT_FOUND
                 Ok(())
             } else {
                 Err(format!("Registry delete error ({status})"))
@@ -98,7 +144,6 @@ pub fn set_enabled(enable: bool) -> Result<(), String> {
     }
 }
 
-/// Yapılandırma dosyasını Windows'un varsayılan metin düzenleyicisinde açar.
 pub fn open_file_in_editor(path: &Path) {
     let verb = to_wide_null("open");
     let target = to_wide_null(&path.to_string_lossy());
@@ -114,7 +159,6 @@ pub fn open_file_in_editor(path: &Path) {
     }
 }
 
-/// Verilen URL'yi Windows'un varsayılan tarayıcısında açar.
 pub fn open_url(url: &str) {
     let verb = to_wide_null("open");
     let target = to_wide_null(url);
@@ -127,5 +171,26 @@ pub fn open_url(url: &str) {
             null(),
             SW_SHOWNORMAL,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_matches_exe_detects_moved_binary_and_case() {
+        let current = Path::new(r"C:\Users\Alice\Desktop\ControllerToMouse.exe");
+        let exact = expected_command(current);
+        assert!(command_matches_exe(&exact, current));
+
+        let lower = "\"c:\\users\\alice\\desktop\\controllertomouse.exe\" --minimized";
+        assert!(command_matches_exe(lower, current));
+
+        let moved = "\"C:\\Users\\Alice\\Downloads\\ControllerToMouse.exe\" --minimized";
+        assert!(!command_matches_exe(moved, current));
+
+        assert!(!command_matches_exe("", current));
+        assert!(!command_matches_exe("\"unterminated", current));
     }
 }

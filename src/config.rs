@@ -27,58 +27,41 @@ pub struct Config {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CursorConfig {
-    /// Temel maksimum imleç hızı (piksel / saniye).
     pub base_speed_pps: f64,
-    /// Dairesel ölü bölge (0.0 - 0.9).
     pub deadzone: f64,
-    /// Üstel hassasiyet eğrisi (1.0 = lineer, 2.0 = merkeze yakın ince kontrol).
     pub response_curve: f64,
-    /// LT tam basılıyken uygulanacak en düşük hız çarpanı (hassas mod).
     pub precision_min_scale: f64,
-    /// RT tam basılıyken uygulanacak en yüksek hız çarpanı (turbo mod).
     pub turbo_max_scale: f64,
-    /// Tetiklerin ölçeklemeye başlayacağı eşik (0.0 - 0.5).
     pub trigger_deadzone: f64,
-    /// Yatay ekseni ters çevir.
     pub invert_x: bool,
-    /// Dikey ekseni ters çevir.
     pub invert_y: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScrollConfig {
-    /// Maksimum dikey kaydırma hızı (fare tekerleği çentiği / saniye).
     pub vertical_speed_ticks: f64,
-    /// Maksimum yatay kaydırma hızı (fare tekerleği çentiği / saniye).
     pub horizontal_speed_ticks: f64,
-    /// Sağ analog dairesel ölü bölge.
     pub deadzone: f64,
-    /// Kaydırma eğrisi.
     pub response_curve: f64,
-    /// Doğal kaydırma (true ise çubuk yukarı itilince sayfa aşağı kayar).
     pub invert_vertical: bool,
-    /// Yatay kaydırma yönünü ters çevir.
     pub invert_horizontal: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToggleConfig {
-    /// Fare modunu açıp kapatan tuş kombinasyonu (varsayılan: L3 + R3).
     pub combo: Vec<ButtonId>,
-    /// Açma/kapama anında kontrolcüde kısa titreşim geri bildirimi ver.
+    pub hold_ms: u64,
+    pub osd_notification: bool,
     pub rumble_feedback: bool,
-    /// Titreşim şiddeti (0.0 - 1.0).
     pub rumble_strength: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RepeatConfig {
-    /// D-Pad veya tekrar destekleyen tuş basılı tutulunca ilk tekrar gecikmesi (ms).
     pub initial_delay_ms: u64,
-    /// Sonraki tekrar aralığı (ms).
     pub repeat_interval_ms: u64,
 }
 
@@ -133,6 +116,8 @@ impl Default for ToggleConfig {
     fn default() -> Self {
         Self {
             combo: vec![ButtonId::L3, ButtonId::R3],
+            hold_ms: 0,
+            osd_notification: true,
             rumble_feedback: true,
             rumble_strength: 0.45,
         }
@@ -191,7 +176,6 @@ impl BindingsConfig {
 }
 
 impl Config {
-    /// Değerleri güvenli aralıklara sabitler (hatalı kullanıcı düzenlemelerini önler).
     pub fn sanitize(mut self) -> Self {
         self.cursor.base_speed_pps = self.cursor.base_speed_pps.clamp(50.0, 6000.0);
         self.cursor.deadzone = self.cursor.deadzone.clamp(0.0, 0.85);
@@ -205,6 +189,7 @@ impl Config {
         self.scroll.deadzone = self.scroll.deadzone.clamp(0.0, 0.85);
         self.scroll.response_curve = self.scroll.response_curve.clamp(0.5, 5.0);
 
+        self.toggle.hold_ms = self.toggle.hold_ms.min(3000);
         self.toggle.rumble_strength = self.toggle.rumble_strength.clamp(0.0, 1.0);
         self.repeat.initial_delay_ms = self.repeat.initial_delay_ms.clamp(80, 2000);
         self.repeat.repeat_interval_ms = self.repeat.repeat_interval_ms.clamp(16, 1000);
@@ -212,9 +197,6 @@ impl Config {
     }
 }
 
-/// Yapılandırma dosyası yolunu belirler:
-/// 1) `.exe` yanında `config.toml` varsa (portable mod) onu kullanır.
-/// 2) Aksi halde `%APPDATA%\ControllerToMouse\config.toml` yolunu kullanır.
 pub fn resolve_config_path() -> PathBuf {
     if let Ok(exe_path) = std::env::current_exe()
         && let Some(dir) = exe_path.parent()
@@ -234,7 +216,35 @@ pub fn resolve_config_path() -> PathBuf {
     PathBuf::from("config.toml")
 }
 
-/// Loads config.toml or writes a documented default file if missing.
+pub fn backup_path_for(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".bak");
+    PathBuf::from(os)
+}
+
+fn extract_language_hint(raw: &str) -> Option<Language> {
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.starts_with('[') {
+            break;
+        }
+        if let Some(rest) = trimmed.strip_prefix("language") {
+            let rest = rest.trim_start();
+            if let Some(rhs) = rest.strip_prefix('=') {
+                let val = rhs.split('#').next().unwrap_or("").trim();
+                let unquoted = val.trim_matches('"').trim_matches('\'');
+                if let Some(lang) = Language::from_code(unquoted) {
+                    return Some(lang);
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
     if !path.exists() {
         let default_cfg = Config::default();
@@ -247,7 +257,15 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
     match fs::read_to_string(path) {
         Ok(text) => match toml::from_str::<Config>(&text) {
             Ok(cfg) => (cfg.sanitize(), None),
-            Err(_) => (Config::default(), Some(ConfigWarning::Parse)),
+            Err(_) => {
+                let backup = backup_path_for(path);
+                let _ = fs::write(&backup, &text);
+                let mut fallback = Config::default();
+                if let Some(lang) = extract_language_hint(&text) {
+                    fallback.language = lang;
+                }
+                (fallback, Some(ConfigWarning::Parse))
+            }
         },
         Err(_) => (Config::default(), Some(ConfigWarning::Read)),
     }
@@ -273,4 +291,87 @@ pub fn save_with_header(path: &Path, cfg: &Config) -> std::io::Result<()> {
          {body}"
     );
     fs::write(path, content)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "ctm_test_{label}_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn valid_config_round_trips_cleanly() {
+        let dir = unique_temp_dir("roundtrip");
+        let path = dir.join("config.toml");
+
+        let mut cfg = Config {
+            language: Language::Tr,
+            ..Default::default()
+        };
+        cfg.cursor.base_speed_pps = 1425.0;
+        cfg.scroll.invert_vertical = true;
+        save_with_header(&path, &cfg).expect("save should succeed");
+
+        let (loaded, warn) = load_or_create(&path);
+        assert!(warn.is_none());
+        assert_eq!(loaded.language, Language::Tr);
+        assert_eq!(loaded.cursor.base_speed_pps, 1425.0);
+        assert!(loaded.scroll.invert_vertical);
+        assert!(!backup_path_for(&path).exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_error_backs_up_broken_file_and_preserves_language() {
+        let dir = unique_temp_dir("backup");
+        let path = dir.join("config.toml");
+        let broken = "language = \"tr\"\n\n[cursor]\nbase_speed_pps = 1200oops\n";
+        fs::write(&path, broken).expect("write broken config");
+
+        let (fallback, warn) = load_or_create(&path);
+        assert_eq!(warn, Some(ConfigWarning::Parse));
+        assert_eq!(fallback.language, Language::Tr);
+
+        let bak = backup_path_for(&path);
+        assert!(bak.exists(), "backup file must be created on parse error");
+        assert_eq!(fs::read_to_string(&bak).unwrap(), broken);
+
+        save_with_header(&path, &fallback).expect("save after parse error");
+        assert_eq!(fs::read_to_string(&bak).unwrap(), broken);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitize_clamps_out_of_range_values() {
+        let mut cfg = Config::default();
+        cfg.cursor.base_speed_pps = 99_999.0;
+        cfg.cursor.deadzone = -0.5;
+        cfg.cursor.precision_min_scale = 0.001;
+        cfg.scroll.vertical_speed_ticks = 0.0;
+        cfg.toggle.rumble_strength = 5.0;
+        cfg.repeat.initial_delay_ms = 5;
+
+        let clean = cfg.sanitize();
+        assert_eq!(clean.cursor.base_speed_pps, 6000.0);
+        assert_eq!(clean.cursor.deadzone, 0.0);
+        assert_eq!(clean.cursor.precision_min_scale, 0.05);
+        assert_eq!(clean.scroll.vertical_speed_ticks, 1.0);
+        assert_eq!(clean.toggle.rumble_strength, 1.0);
+        assert_eq!(clean.repeat.initial_delay_ms, 80);
+    }
 }

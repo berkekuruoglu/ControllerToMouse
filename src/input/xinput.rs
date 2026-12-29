@@ -13,8 +13,6 @@ use crate::state::{Buttons, GamepadState};
 
 const DISCONNECTED_RESCAN_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Windows XInput (slot 0..3) okuyucusu.
-/// Bağlı olmayan yuvaları 500ms'de bir tarayarak sürücü yükünü en aza indirir.
 pub struct XInputPoller {
     connected: [bool; 4],
     last_scan: [Instant; 4],
@@ -29,7 +27,6 @@ impl XInputPoller {
         }
     }
 
-    /// Bağlı tüm XInput kontrolcülerini okur ve `(slot_indeksi, GamepadState)` listesi döner.
     pub fn poll(&mut self, now: Instant) -> Vec<(u32, GamepadState)> {
         let mut results = Vec::new();
 
@@ -54,7 +51,6 @@ impl XInputPoller {
         results
     }
 
-    /// Şu an bağlı olan XInput slot indekslerini döner.
     pub fn active_slots(&self) -> Vec<u32> {
         self.connected
             .iter()
@@ -132,7 +128,6 @@ fn normalize_i16(v: i16) -> f32 {
     }
 }
 
-/// Açma (tek kısa darbe) ve kapama (çift kısa darbe) için engellemesiz titreşim zamanlayıcısı.
 pub struct RumbleScheduler {
     steps: Vec<(Instant, u16, u16)>,
     current_motor: (u16, u16),
@@ -148,7 +143,6 @@ impl RumbleScheduler {
         }
     }
 
-    /// Fare modu açılırken tek kısa dokunsal darbe.
     pub fn trigger_enabled(&mut self, now: Instant, strength: f32) {
         let s = (strength.clamp(0.0, 1.0) * 65535.0) as u16;
         let low = (s as f32 * 0.55) as u16;
@@ -158,7 +152,6 @@ impl RumbleScheduler {
         ];
     }
 
-    /// Fare modu kapanırken çift kısa darbe.
     pub fn trigger_disabled(&mut self, now: Instant, strength: f32) {
         let s = (strength.clamp(0.0, 1.0) * 65535.0) as u16;
         let low = (s as f32 * 0.7) as u16;

@@ -10,7 +10,6 @@ use crate::ui::theme::{
 };
 use crate::ui::{Page, UiActions};
 
-/// Detail page shell: uniform width, back button on left, Esc / Mouse Back returns home.
 pub fn show_detail_page(
     ui: &mut Ui,
     page: Page,
@@ -35,7 +34,7 @@ pub fn show_detail_page(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
 
-            theme::window_chrome_bar(
+            if theme::window_chrome_bar(
                 ui,
                 &s.chrome,
                 |ui| {
@@ -64,7 +63,9 @@ pub fn show_detail_page(
                         );
                     }
                 },
-            );
+            ) {
+                actions.hide_to_tray = true;
+            }
 
             let (rect, _) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 1.0), egui::Sense::hover());
@@ -90,9 +91,6 @@ pub fn show_detail_page(
         });
 }
 
-// ---------------------------------------------------------------------------
-// 1. Cursor speed and feel
-// ---------------------------------------------------------------------------
 fn show_cursor_detail(
     ui: &mut Ui,
     snap: &StatusSnapshot,
@@ -134,8 +132,10 @@ fn show_cursor_detail(
                             egui::Layout::top_down(Align::Min),
                             |ui| {
                                 ui.set_width(col_w);
-                                let lt_txt =
-                                    format!("{}%", (snap.telemetry.lt * 100.0).round() as i32);
+                                let lt_txt = i18n::format_percent(
+                                    cfg.language,
+                                    (snap.telemetry.lt * 100.0).round() as i32,
+                                );
                                 theme::small_meter_row(
                                     ui,
                                     &s.cursor_page.lt_label,
@@ -151,8 +151,10 @@ fn show_cursor_detail(
                             egui::Layout::top_down(Align::Min),
                             |ui| {
                                 ui.set_width(col_w);
-                                let rt_txt =
-                                    format!("{}%", (snap.telemetry.rt * 100.0).round() as i32);
+                                let rt_txt = i18n::format_percent(
+                                    cfg.language,
+                                    (snap.telemetry.rt * 100.0).round() as i32,
+                                );
                                 theme::small_meter_row(
                                     ui,
                                     &s.cursor_page.rt_label,
@@ -205,8 +207,8 @@ fn show_cursor_detail(
             &s.cursor_page.deadzone_note,
             false,
             |ui| {
-                let mut pct = cfg.cursor.deadzone * 100.0;
-                let lbl = format!("{}%", pct.round() as i32);
+                let mut pct = (cfg.cursor.deadzone * 100.0).round();
+                let lbl = i18n::format_percent(cfg.language, pct as i32);
                 let (ch, cm) = theme::preview_slider(ui, &mut pct, 0.0..=40.0, 1.0, &lbl);
                 if ch || cm {
                     cfg.cursor.deadzone = (pct / 100.0).clamp(0.0, 0.40);
@@ -240,8 +242,8 @@ fn show_cursor_detail(
             &s.cursor_page.lt_note,
             false,
             |ui| {
-                let mut pct = cfg.cursor.precision_min_scale * 100.0;
-                let lbl = format!("{}%", pct.round() as i32);
+                let mut pct = ((cfg.cursor.precision_min_scale * 100.0) / 2.0).round() * 2.0;
+                let lbl = i18n::format_percent(cfg.language, pct as i32);
                 let (ch, cm) = theme::preview_slider(ui, &mut pct, 10.0..=80.0, 2.0, &lbl);
                 if ch || cm {
                     cfg.cursor.precision_min_scale = (pct / 100.0).clamp(0.10, 0.80);
@@ -324,9 +326,6 @@ fn show_cursor_detail(
     }
 }
 
-// ---------------------------------------------------------------------------
-// 2. Scrolling
-// ---------------------------------------------------------------------------
 fn show_scroll_detail(
     ui: &mut Ui,
     snap: &StatusSnapshot,
@@ -424,8 +423,8 @@ fn show_scroll_detail(
             &s.scroll_page.deadzone_note,
             false,
             |ui| {
-                let mut pct = cfg.scroll.deadzone * 100.0;
-                let lbl = format!("{}%", pct.round() as i32);
+                let mut pct = (cfg.scroll.deadzone * 100.0).round();
+                let lbl = i18n::format_percent(cfg.language, pct as i32);
                 let (ch, cm) = theme::preview_slider(ui, &mut pct, 0.0..=45.0, 1.0, &lbl);
                 if ch || cm {
                     cfg.scroll.deadzone = (pct / 100.0).clamp(0.0, 0.45);
@@ -492,9 +491,6 @@ fn show_scroll_detail(
     }
 }
 
-// ---------------------------------------------------------------------------
-// 3. Buttons and toggle shortcut
-// ---------------------------------------------------------------------------
 fn show_bindings_detail(
     ui: &mut Ui,
     snap: &StatusSnapshot,
@@ -540,6 +536,64 @@ fn show_bindings_detail(
             },
         );
 
+        theme::row_divider(ui);
+        theme::setting_row(
+            ui,
+            None,
+            &s.bindings_page.hold_title,
+            &s.bindings_page.hold_note,
+            false,
+            |ui| {
+                let options: &[(u64, &str)] = &[
+                    (1500, "1.5"),
+                    (1000, "1"),
+                    (500, "0.5"),
+                    (0, ""),
+                ];
+                let wide = ui.layout().main_dir() == egui::Direction::RightToLeft;
+                let iter: Vec<_> = if wide {
+                    options.to_vec()
+                } else {
+                    options.iter().rev().copied().collect()
+                };
+                for (ms, sec) in iter {
+                    let lbl = if ms == 0 {
+                        s.bindings_page.hold_instant.clone()
+                    } else {
+                        s.bindings_page.hold_seconds.replace("{sec}", sec)
+                    };
+                    let is_sel = cfg.toggle.hold_ms == ms;
+                    if theme::choice_pill(ui, &lbl, is_sel, ACCENT_ACTIVE, ON_ACCENT_ACTIVE)
+                        .clicked()
+                    {
+                        cfg.toggle.hold_ms = ms;
+                        commit = true;
+                    }
+                }
+            },
+        );
+
+        theme::row_divider(ui);
+        theme::setting_row(
+            ui,
+            None,
+            &s.bindings_page.osd_title,
+            &s.bindings_page.osd_note,
+            false,
+            |ui| {
+                if theme::toggle_switch(
+                    ui,
+                    &mut cfg.toggle.osd_notification,
+                    &s.bindings_page.osd_title,
+                    ACCENT_ACTIVE,
+                )
+                .changed()
+                {
+                    commit = true;
+                }
+            },
+        );
+
         if show_rumble {
             theme::row_divider(ui);
             theme::setting_row(
@@ -571,8 +625,9 @@ fn show_bindings_detail(
                     &s.bindings_page.rumble_strength_note,
                     false,
                     |ui| {
-                        let mut pct = (cfg.toggle.rumble_strength as f64) * 100.0;
-                        let lbl = format!("{}%", pct.round() as i32);
+                        let mut pct =
+                            (((cfg.toggle.rumble_strength as f64) * 100.0) / 5.0).round() * 5.0;
+                        let lbl = i18n::format_percent(cfg.language, pct as i32);
                         let (ch, cm) = theme::preview_slider(ui, &mut pct, 10.0..=100.0, 5.0, &lbl);
                         if ch || cm {
                             cfg.toggle.rumble_strength = (pct / 100.0) as f32;
@@ -689,9 +744,6 @@ fn set_binding(b: &mut BindingsConfig, id: ButtonId, action: Action) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 4. Language and config file
-// ---------------------------------------------------------------------------
 fn show_system_detail(
     ui: &mut Ui,
     cfg: &mut Config,
@@ -778,4 +830,86 @@ fn show_system_detail(
             },
         );
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::LiveTelemetry;
+
+    #[test]
+    fn idle_detail_pages_never_trigger_config_saves() {
+        let ctx = egui::Context::default();
+        theme::configure_context(&ctx);
+        let snap = StatusSnapshot {
+            status: AppStatus::Active,
+            manually_paused: false,
+            connected_count: 1,
+            has_rumble: true,
+            telemetry: LiveTelemetry {
+                left_mag: 0.4,
+                right_mag: 0.2,
+                lt: 0.15,
+                rt: 0.45,
+                cursor_pps: 350.0,
+                scroll_tps: 4.0,
+                speed_scale: 1.2,
+                buttons: Buttons::NONE,
+            },
+        };
+        let cfg_path = Path::new("config.toml");
+
+        let configs = [
+            Config::default(),
+            Config {
+                language: Language::Tr,
+                cursor: CursorConfig {
+                    deadzone: 0.145,
+                    precision_min_scale: 0.27,
+                    response_curve: 2.13,
+                    turbo_max_scale: 2.33,
+                    ..Default::default()
+                },
+                scroll: ScrollConfig {
+                    deadzone: 0.185,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ];
+
+        for base_cfg in configs {
+            for page in [Page::Cursor, Page::Scroll, Page::Bindings, Page::System] {
+                let mut cfg = base_cfg.clone();
+                let mut previews = 0usize;
+                let mut commits = 0usize;
+
+                for _ in 0..100 {
+                    let mut actions = UiActions::default();
+                    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            show_detail_page(ui, page, &snap, &mut cfg, cfg_path, &mut actions);
+                        });
+                    });
+                    if actions.preview_config {
+                        previews += 1;
+                    }
+                    if actions.commit_config {
+                        commits += 1;
+                    }
+                }
+
+                assert_eq!(previews, 0, "idle page {page:?} emitted preview_config");
+                assert_eq!(commits, 0, "idle page {page:?} emitted commit_config");
+            }
+        }
+    }
+
+    #[test]
+    fn turkish_percent_formatting_is_consistent() {
+        assert_eq!(i18n::format_percent(Language::Tr, 45), "%45");
+        assert_eq!(i18n::format_percent(Language::Tr, 0), "%0");
+        assert_eq!(i18n::format_percent(Language::En, 45), "45%");
+        assert_eq!(i18n::format_percent(Language::De, 14), "14%");
+    }
 }

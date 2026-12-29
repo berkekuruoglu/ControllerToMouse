@@ -4,10 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::state::{Action, ButtonId};
 
-/// Supported UI & tray languages.
-/// To add a new language:
-/// 1. Copy `locales/en.toml` to `locales/<code>.toml` and translate the values.
-/// 2. Add a variant to `Language`, include it in `Language::ALL`, and wire it in `strings()`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -87,6 +83,13 @@ impl Language {
             Self::Tr => "Türkçe",
             Self::Uk => "Українська",
         }
+    }
+}
+
+pub fn format_percent(lang: Language, pct: i32) -> String {
+    match lang {
+        Language::Tr => format!("%{pct}"),
+        _ => format!("{pct}%"),
     }
 }
 
@@ -236,6 +239,12 @@ pub struct BindingsPageStrings {
     pub section_toggle: String,
     pub combo_title: String,
     pub combo_note: String,
+    pub hold_title: String,
+    pub hold_note: String,
+    pub hold_instant: String,
+    pub hold_seconds: String,
+    pub osd_title: String,
+    pub osd_note: String,
     pub rumble_title: String,
     pub rumble_note: String,
     pub rumble_strength_title: String,
@@ -270,6 +279,7 @@ pub struct ErrorStrings {
     pub config_read_failed: String,
     pub config_parse_failed: String,
     pub config_write_failed: String,
+    pub config_save_failed: String,
     pub autostart_failed: String,
     pub action_reset_defaults: String,
     pub action_dismiss: String,

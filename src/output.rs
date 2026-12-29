@@ -13,9 +13,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{WHEEL_DELTA, XBUTTON1, XBUTTON
 
 use crate::state::Action;
 
-/// Windows `SendInput` üzerinden fare ve klavye olaylarını güvenle gönderir.
-/// Basılı tutulan tüm eylemleri takip eder; duraklatma/çıkış/kopma anında
-/// hiçbir tuşun basılı kalmaması için `release_all()` sunar.
+pub trait ActionSink {
+    fn press(&mut self, action: Action);
+    fn repeat_key(&mut self, action: Action);
+    fn release(&mut self, action: Action);
+}
+
 #[derive(Default)]
 pub struct OutputInjector {
     held_actions: HashSet<Action>,
@@ -26,7 +29,6 @@ impl OutputInjector {
         Self::default()
     }
 
-    /// Göreli fare hareketi (piksel).
     pub fn move_mouse(&self, dx: i32, dy: i32) {
         if dx == 0 && dy == 0 {
             return;
@@ -41,7 +43,6 @@ impl OutputInjector {
         });
     }
 
-    /// Dikey fare tekerleği kaydırması (pozitif = yukarı, negatif = aşağı).
     pub fn scroll_vertical(&self, delta_ticks: i32) {
         if delta_ticks == 0 {
             return;
@@ -56,7 +57,6 @@ impl OutputInjector {
         });
     }
 
-    /// Yatay fare tekerleği kaydırması (pozitif = sağa, negatif = sola).
     pub fn scroll_horizontal(&self, delta_ticks: i32) {
         if delta_ticks == 0 {
             return;
@@ -71,7 +71,6 @@ impl OutputInjector {
         });
     }
 
-    /// Eylemi basılı duruma geçirir (zaten basılıysa tekrar göndermez).
     pub fn press(&mut self, action: Action) {
         if action == Action::None {
             return;
@@ -81,26 +80,37 @@ impl OutputInjector {
         }
     }
 
-    /// Tekrarlı klavye tuşu için ek bir basma olayı gönderir (key-repeat).
     pub fn repeat_key(&self, action: Action) {
         if action.supports_repeat() && self.held_actions.contains(&action) {
             emit_action(action, true);
         }
     }
 
-    /// Eylemi serbest bırakır (yalnızca şu an basılıysa bırakma olayı gönderir).
     pub fn release(&mut self, action: Action) {
         if self.held_actions.remove(&action) {
             emit_action(action, false);
         }
     }
 
-    /// Basılı kalmış tüm fare ve klavye eylemlerini güvenli biçimde bırakır.
     pub fn release_all(&mut self) {
         let active: Vec<Action> = self.held_actions.drain().collect();
         for action in active {
             emit_action(action, false);
         }
+    }
+}
+
+impl ActionSink for OutputInjector {
+    fn press(&mut self, action: Action) {
+        OutputInjector::press(self, action);
+    }
+
+    fn repeat_key(&mut self, action: Action) {
+        OutputInjector::repeat_key(self, action);
+    }
+
+    fn release(&mut self, action: Action) {
+        OutputInjector::release(self, action);
     }
 }
 

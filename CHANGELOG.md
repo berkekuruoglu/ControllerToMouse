@@ -2,6 +2,27 @@
 
 All notable changes to ControllerToMouse are documented in this file.
 
+## [0.3.0] - 2026-12-29
+
+### Added
+- Native Windows corner OSD notification toast showing active/paused status when toggling mouse mode (click-through, no focus stealing, optional toggle in Bindings settings across all 15 languages).
+- Optional hold-to-toggle duration (`Instant`, `0.5s`, `1s`, `1.5s`) to prevent accidental toggles while playing games.
+- Regression test suite covering UI slider persistence, Sony/Nintendo/generic HID report parsing, combo click suppression, config backup/recovery, Windows startup path matching, and worker loop error reporting.
+
+### Fixed
+- Eliminated continuous `config.toml` writes while viewing detail pages caused by floating-point slider rounding.
+- Fixed PlayStation (DualSense / DualShock 4) `L2`/`R2` analog trigger scaling so digital trigger switches no longer override analog pull depth.
+- Prevented `LB + RB` and `Start + Back` toggle shortcuts from leaking unintended clicks on press or staggered release.
+- Automatic backup to `config.toml.bak` and language preservation when a syntax error occurs in `config.toml`.
+- Hiding the window via the titlebar `X` button or minimizing now properly pauses background 30 Hz UI telemetry repaints.
+- Ignored non-gamepad auxiliary HID reports so multi-report controllers do not momentarily drop held buttons.
+- `--probe` now enumerates and inspects Raw Input HID controllers alongside XInput.
+- Surfaced `config.toml` save errors in the settings panel error banner.
+- System tray Pause/Resume label now updates accurately even when no controller is connected.
+- Windows startup toggle now verifies that the registered command matches the current executable path.
+- Unified Turkish percentage formatting (`%45`) across all settings pages.
+- Manual `workflow_dispatch` releases now check out the requested release tag instead of the selected branch.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

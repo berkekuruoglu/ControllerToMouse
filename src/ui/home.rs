@@ -28,8 +28,6 @@ fn detect_speed_preset(pps: f64) -> Option<SpeedPreset> {
     }
 }
 
-/// Home screen: status-colored top region (mode choice + live horizontal bars),
-/// followed by grouped neutral setting rows.
 pub fn show_home(
     ui: &mut Ui,
     snap: &StatusSnapshot,
@@ -42,9 +40,6 @@ pub fn show_home(
     let colors = theme::mode_colors(snap.status);
     let connected = snap.status != AppStatus::NoController;
 
-    // -----------------------------------------------------------------------
-    // 1. STATUS-COLORED TOP REGION
-    // -----------------------------------------------------------------------
     Frame::NONE
         .fill(colors.header_bg)
         .stroke(Stroke::NONE)
@@ -52,7 +47,7 @@ pub fn show_home(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
 
-            theme::window_chrome_bar(
+            if theme::window_chrome_bar(
                 ui,
                 &s.chrome,
                 |ui| {
@@ -63,7 +58,9 @@ pub fn show_home(
                 |ui| {
                     render_status_pill(ui, snap, s);
                 },
-            );
+            ) {
+                actions.hide_to_tray = true;
+            }
 
             theme::centered_content(ui, |ui| {
                 ui.add_space(4.0);
@@ -109,7 +106,6 @@ pub fn show_home(
 
                 ui.add_space(12.0);
 
-                // Side-by-side live horizontal gauges with deadzone tick line
                 let avail_w = ui.available_width();
                 let col_gap = 20.0;
                 let col_w = ((avail_w - col_gap) * 0.5).max(160.0);
@@ -117,7 +113,6 @@ pub fn show_home(
                 ui.with_layout(egui::Layout::left_to_right(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.x = col_gap;
 
-                    // Left column: Cursor speed
                     ui.allocate_ui_with_layout(
                         vec2(col_w, 72.0),
                         egui::Layout::top_down(Align::Min),
@@ -173,7 +168,6 @@ pub fn show_home(
                         },
                     );
 
-                    // Right column: Scrolling
                     ui.allocate_ui_with_layout(
                         vec2(col_w, 72.0),
                         egui::Layout::top_down(Align::Min),
@@ -242,9 +236,6 @@ pub fn show_home(
             );
         });
 
-    // -----------------------------------------------------------------------
-    // 2. NEUTRAL LOWER REGION
-    // -----------------------------------------------------------------------
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -256,12 +247,10 @@ pub fn show_home(
                     }
                 }
 
-                // Section: Control
                 ui.add_space(14.0);
                 ui.label(theme::text_section(&s.home.section_control));
                 ui.add_space(theme::SECTION_BOTTOM_GAP);
                 theme::setting_group(ui, |ui| {
-                    // Row 1: Cursor speed
                     let speed_note = s
                         .home
                         .row_cursor_note
@@ -332,7 +321,6 @@ pub fn show_home(
 
                     theme::row_divider(ui);
 
-                    // Row 2: Scrolling
                     let scroll_note = s.home.row_scroll_note.replace(
                         "{tps}",
                         &(cfg.scroll.vertical_speed_ticks.round() as i32).to_string(),
@@ -388,7 +376,6 @@ pub fn show_home(
 
                     theme::row_divider(ui);
 
-                    // Row 3: Buttons & toggle shortcut
                     let combo_str = format_combo(&cfg.toggle.combo, &s.home.combo_off);
                     let bindings_note = if snap.has_rumble || !connected {
                         if cfg.toggle.rumble_feedback {
@@ -420,10 +407,8 @@ pub fn show_home(
                     }
                 });
 
-                // Section: System
                 theme::section_heading(ui, &s.home.section_system);
                 theme::setting_group(ui, |ui| {
-                    // Row 4: Language and config (scales cleanly to any number of languages)
                     let open_system = theme::setting_row(
                         ui,
                         Some(IconKind::Sliders),
@@ -458,7 +443,6 @@ pub fn show_home(
 
                     theme::row_divider(ui);
 
-                    // Row 5: Start with Windows
                     let start_note = if *autostart_on {
                         s.home.row_autostart_note_on.as_str()
                     } else {

@@ -13,14 +13,15 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::config::{self, Config};
 use crate::cursor::{self, ComboDetector, CursorEngine};
+use crate::i18n;
 use crate::input::InputHub;
 use crate::input::raw_hid::RawHidStore;
+use crate::osd::OsdToast;
 use crate::output::OutputInjector;
 use crate::state::{AppStatus, Buttons, LiveTelemetry, StatusSnapshot};
 
 const UI_TELEMETRY_INTERVAL: Duration = Duration::from_millis(33);
 
-/// Commands sent from the UI/tray thread to the background controller worker.
 pub enum WorkerCommand {
     TogglePause,
     SetPaused(bool),
@@ -35,12 +36,13 @@ pub struct WorkerContext {
     pub raw_hid_store: RawHidStore,
     pub shared_status: Arc<Mutex<StatusSnapshot>>,
     pub shared_config: Arc<Mutex<Config>>,
+    pub save_result: Arc<Mutex<Option<Result<(), String>>>>,
     pub ui_visible: Arc<AtomicBool>,
+    pub osd: Option<OsdToast>,
     pub commands: Receiver<WorkerCommand>,
     pub wake_ui: Arc<dyn Fn() + Send + Sync>,
 }
 
-/// Background controller polling and mouse/keyboard injection loop.
 pub fn run_worker(ctx: WorkerContext) {
     let mut cfg = ctx.initial_config;
     let mut combo_mask = build_combo_mask(&cfg);
@@ -58,14 +60,20 @@ pub fn run_worker(ctx: WorkerContext) {
     let timer = HighResSleeper::new();
 
     loop {
-        // 1. Process UI/tray commands
         let mut should_exit = false;
         while let Ok(cmd) = ctx.commands.try_recv() {
             match cmd {
                 WorkerCommand::TogglePause => {
                     let now = Instant::now();
                     let next = !manually_paused;
-                    apply_explicit_pause(next, &mut manually_paused, &cfg, &mut input_hub, now);
+                    apply_explicit_pause(
+                        next,
+                        &mut manually_paused,
+                        &cfg,
+                        &mut input_hub,
+                        ctx.osd.as_ref(),
+                        now,
+                    );
                 }
                 WorkerCommand::SetPaused(want_paused) => {
                     let now = Instant::now();
@@ -74,6 +82,7 @@ pub fn run_worker(ctx: WorkerContext) {
                         &mut manually_paused,
                         &cfg,
                         &mut input_hub,
+                        ctx.osd.as_ref(),
                         now,
                     );
                 }
@@ -84,7 +93,12 @@ pub fn run_worker(ctx: WorkerContext) {
                         *g = cfg.clone();
                     }
                     if persist {
-                        let _ = config::save_with_header(&ctx.config_path, &cfg);
+                        let save_res = config::save_with_header(&ctx.config_path, &cfg)
+                            .map_err(|e| e.to_string());
+                        if let Ok(mut slot) = ctx.save_result.lock() {
+                            *slot = Some(save_res);
+                        }
+                        (ctx.wake_ui)();
                     }
                 }
                 WorkerCommand::ReloadConfig => {
@@ -111,21 +125,26 @@ pub fn run_worker(ctx: WorkerContext) {
         let dt = now.duration_since(last_tick).as_secs_f64();
         last_tick = now;
 
-        // 2. Poll connected controllers
         let poll = input_hub.poll(now);
 
-        // 3. Detect controller toggle combo (e.g. L3 + R3)
+        let hold_duration = Duration::from_millis(cfg.toggle.hold_ms);
         if poll.connected_count > 0 {
-            if combo_detector.update(poll.merged.buttons, combo_mask) {
+            if combo_detector.update(poll.merged.buttons, combo_mask, now, hold_duration) {
                 let next = !manually_paused;
-                apply_explicit_pause(next, &mut manually_paused, &cfg, &mut input_hub, now);
+                apply_explicit_pause(
+                    next,
+                    &mut manually_paused,
+                    &cfg,
+                    &mut input_hub,
+                    ctx.osd.as_ref(),
+                    now,
+                );
                 input_hub.rumble.tick(now, &poll.xinput_slots);
             }
         } else {
-            combo_detector.update(Buttons::NONE, combo_mask);
+            combo_detector.update(Buttons::NONE, combo_mask, now, hold_duration);
         }
 
-        // 4. Determine effective status
         let status = if poll.connected_count == 0 {
             AppStatus::NoController
         } else if manually_paused {
@@ -134,10 +153,10 @@ pub fn run_worker(ctx: WorkerContext) {
             AppStatus::Active
         };
 
-        // 5. Publish status & live telemetry
         let telemetry = compute_telemetry(&poll.merged, &cfg, poll.connected_count > 0);
         let snapshot = StatusSnapshot {
             status,
+            manually_paused,
             connected_count: poll.connected_count,
             has_rumble: !poll.xinput_slots.is_empty(),
             telemetry,
@@ -160,7 +179,6 @@ pub fn run_worker(ctx: WorkerContext) {
             (ctx.wake_ui)();
         }
 
-        // 6. Emit mouse/keyboard events when active; release everything immediately when paused/disconnected
         if status == AppStatus::Active {
             was_active = true;
             let motion = cursor_engine.step_motion(&poll.merged, dt, &cfg);
@@ -173,7 +191,7 @@ pub fn run_worker(ctx: WorkerContext) {
                 now,
                 &cfg,
                 combo_mask,
-                combo_detector.is_latched(),
+                combo_detector.is_suppressing(),
                 &mut injector,
             );
         } else if was_active {
@@ -182,7 +200,6 @@ pub fn run_worker(ctx: WorkerContext) {
             cursor_engine.reset();
         }
 
-        // 7. Adaptive sleep interval (~250 Hz active, low CPU when paused/idle)
         let sleep_ms = if status == AppStatus::Active || input_hub.rumble.is_active() {
             4
         } else if poll.connected_count > 0 {
@@ -246,10 +263,24 @@ fn apply_explicit_pause(
     manually_paused: &mut bool,
     cfg: &Config,
     input_hub: &mut InputHub,
+    osd: Option<&OsdToast>,
     now: Instant,
 ) {
+    let changed = *manually_paused != want_paused;
     *manually_paused = want_paused;
     let became_active = !want_paused;
+
+    if changed && cfg.toggle.osd_notification
+        && let Some(toast) = osd
+    {
+        let s = i18n::strings(cfg.language);
+        let label = if became_active {
+            &s.home.mode_active
+        } else {
+            &s.home.mode_paused
+        };
+        toast.show(became_active, label.clone());
+    }
 
     if cfg.toggle.rumble_feedback && cfg.toggle.rumble_strength > 0.0 {
         let slots = input_hub.active_xinput_slots();
@@ -275,7 +306,6 @@ fn build_combo_mask(cfg: &Config) -> Buttons {
     mask
 }
 
-/// High-resolution waitable timer (~1ms granularity without altering the global Windows timer).
 struct HighResSleeper {
     handle: HANDLE,
 }
@@ -317,5 +347,85 @@ impl Drop for HighResSleeper {
                 CloseHandle(self.handle);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::mpsc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn worker_reports_save_error_and_pause_state() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let unwritable_dir = std::env::temp_dir().join(format!(
+            "ctm_worker_err_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        std::fs::create_dir_all(&unwritable_dir).expect("create temp dir");
+
+        let shared_status = Arc::new(Mutex::new(StatusSnapshot::default()));
+        let shared_config = Arc::new(Mutex::new(Config::default()));
+        let save_result = Arc::new(Mutex::new(None::<Result<(), String>>));
+        let ui_visible = Arc::new(AtomicBool::new(false));
+        let wakes = Arc::new(AtomicUsize::new(0));
+        let (tx, rx) = mpsc::channel();
+
+        let wakes_clone = wakes.clone();
+        let ctx = WorkerContext {
+            config_path: unwritable_dir.clone(),
+            initial_config: Config::default(),
+            raw_hid_store: RawHidStore::new(),
+            shared_status: shared_status.clone(),
+            shared_config,
+            save_result: save_result.clone(),
+            ui_visible,
+            osd: None,
+            commands: rx,
+            wake_ui: Arc::new(move || {
+                wakes_clone.fetch_add(1, Ordering::Relaxed);
+            }),
+        };
+
+        let handle = std::thread::spawn(move || run_worker(ctx));
+
+        tx.send(WorkerCommand::ApplyConfig {
+            config: Config::default(),
+            persist: true,
+        })
+        .unwrap();
+
+        tx.send(WorkerCommand::SetPaused(true)).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut saw_err = false;
+        let mut saw_paused = false;
+        while Instant::now() < deadline && (!saw_err || !saw_paused) {
+            if let Ok(g) = save_result.lock()
+                && matches!(g.as_ref(), Some(Err(_)))
+            {
+                saw_err = true;
+            }
+            if let Ok(g) = shared_status.lock()
+                && g.manually_paused
+            {
+                saw_paused = true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        tx.send(WorkerCommand::Shutdown).unwrap();
+        handle.join().expect("worker should exit cleanly");
+        let _ = std::fs::remove_dir_all(&unwritable_dir);
+
+        assert!(saw_err, "worker must report config save errors to UI");
+        assert!(saw_paused, "worker must publish manually_paused=true");
+        assert!(wakes.load(Ordering::Relaxed) > 0);
     }
 }

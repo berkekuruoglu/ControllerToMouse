@@ -7,8 +7,6 @@ use crate::state::GamepadState;
 use raw_hid::RawHidStore;
 use xinput::{RumbleScheduler, XInputPoller};
 
-/// XInput (Xbox ve uyumlu kollar) ile Raw Input HID (DualSense, DualShock 4, Switch Pro,
-/// genel DirectInput/HID kolları) girişlerini tek bir birleşik akışta toplar.
 pub struct InputHub {
     xinput: XInputPoller,
     raw_hid: RawHidStore,
@@ -66,7 +64,6 @@ impl InputHub {
             }
         }
 
-        // Aktif titreşim zamanlamasını ilerlet.
         self.rumble.tick(now, &xinput_slots);
 
         PollSummary {

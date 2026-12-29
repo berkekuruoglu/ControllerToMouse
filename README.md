@@ -48,7 +48,7 @@ Optional command-line flags:
 - Adjusts speed continuously with the triggers: holding `LT` / `L2` slows both cursor motion and scrolling down to 28%, and holding `RT` / `R2` speeds the cursor up to 2.35x.
 - Scrolls vertically and horizontally with the right stick, with an option for natural scrolling.
 - Maps face buttons, bumpers, and D-pad to mouse clicks, browser back/forward, `Enter`, `Esc`, and repeating arrow keys.
-- Toggles on or off anytime with `L3 + R3`, with one short rumble pulse when enabled and two when paused on XInput controllers.
+- Toggles on or off anytime with `L3 + R3` (instant or optional 0.5s-1.5s hold to prevent accidental toggles in games), with a brief corner status notification and XInput rumble feedback.
 - Stays active across desktop and fullscreen windows until you explicitly pause it.
 - Releases any held mouse or keyboard button on pause, disconnect, or exit so inputs never get stuck.
 - Includes a dark tray settings panel with live stick and trigger meters, instant config saving, and live language switching across 15 languages.

@@ -18,7 +18,6 @@ use crate::state::{AppStatus, Buttons, LiveTelemetry, StatusSnapshot};
 use crate::tray::TrayController;
 use crate::worker::WorkerCommand;
 
-/// Gezinme sayfaları (kenar çubuğu yok; ana ekran + ayrıntı sayfaları).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Home,
@@ -28,10 +27,10 @@ pub enum Page {
     System,
 }
 
-/// Bir UI karesi boyunca toplanan kullanıcı eylemleri.
 #[derive(Default)]
 pub struct UiActions {
     pub navigate: Option<Page>,
+    pub hide_to_tray: bool,
     pub set_paused: Option<bool>,
     pub preview_config: bool,
     pub commit_config: bool,
@@ -42,7 +41,6 @@ pub struct UiActions {
     pub resolve_banner: bool,
 }
 
-/// Görsel doğrulama ve ekran görüntüsü alma seçenekleri (`--demo` / `--screenshot`).
 #[derive(Debug, Clone)]
 pub struct DemoOptions {
     pub scenario: String,
@@ -58,18 +56,18 @@ pub struct PanelApp {
     autostart_on: bool,
     banner_error: Option<(String, Option<String>)>,
     quitting: bool,
+    hidden_to_tray: bool,
     dwm_applied: bool,
 
-    // Canlı çalışma durumu ve tepsi köprüsü
     tray: Option<TrayController>,
     menu_rx: Option<Receiver<MenuEvent>>,
     tray_rx: Option<Receiver<TrayIconEvent>>,
     show_request: Arc<AtomicBool>,
     ui_visible: Arc<AtomicBool>,
     shared_status: Arc<Mutex<StatusSnapshot>>,
+    save_result: Arc<Mutex<Option<Result<(), String>>>>,
     cmd_tx: Option<Sender<WorkerCommand>>,
 
-    // Doğrulama / ekran görüntüsü modu
     demo: Option<DemoOptions>,
     demo_snapshot: Option<StatusSnapshot>,
     screenshot_frames: u32,
@@ -83,6 +81,7 @@ pub struct LiveAppWiring {
     pub show_request: Arc<AtomicBool>,
     pub ui_visible: Arc<AtomicBool>,
     pub shared_status: Arc<Mutex<StatusSnapshot>>,
+    pub save_result: Arc<Mutex<Option<Result<(), String>>>>,
     pub cmd_tx: Sender<WorkerCommand>,
     pub config_path: PathBuf,
     pub initial_config: Config,
@@ -121,6 +120,7 @@ impl PanelApp {
             autostart_on: autostart::is_enabled(),
             banner_error,
             quitting: false,
+            hidden_to_tray: w.start_minimized,
             dwm_applied: false,
             tray: Some(w.tray),
             menu_rx: Some(w.menu_rx),
@@ -128,6 +128,7 @@ impl PanelApp {
             show_request: w.show_request,
             ui_visible: w.ui_visible,
             shared_status: w.shared_status,
+            save_result: w.save_result,
             cmd_tx: Some(w.cmd_tx),
             demo: None,
             demo_snapshot: None,
@@ -153,6 +154,7 @@ impl PanelApp {
         let snap = match demo.scenario.as_str() {
             "active" => StatusSnapshot {
                 status: AppStatus::Active,
+                manually_paused: false,
                 connected_count: 1,
                 has_rumble: true,
                 telemetry: LiveTelemetry {
@@ -168,6 +170,7 @@ impl PanelApp {
             },
             "paused" => StatusSnapshot {
                 status: AppStatus::ManuallyPaused,
+                manually_paused: true,
                 connected_count: 1,
                 has_rumble: true,
                 telemetry: LiveTelemetry {
@@ -177,6 +180,7 @@ impl PanelApp {
             },
             "disconnected" => StatusSnapshot {
                 status: AppStatus::NoController,
+                manually_paused: false,
                 connected_count: 0,
                 has_rumble: false,
                 telemetry: LiveTelemetry::default(),
@@ -188,6 +192,7 @@ impl PanelApp {
                 ));
                 StatusSnapshot {
                     status: AppStatus::Active,
+                    manually_paused: false,
                     connected_count: 1,
                     has_rumble: true,
                     telemetry: LiveTelemetry {
@@ -203,6 +208,7 @@ impl PanelApp {
                 page = Page::Cursor;
                 StatusSnapshot {
                     status: AppStatus::Active,
+                    manually_paused: false,
                     connected_count: 1,
                     has_rumble: true,
                     telemetry: LiveTelemetry {
@@ -219,6 +225,7 @@ impl PanelApp {
                 page = Page::Scroll;
                 StatusSnapshot {
                     status: AppStatus::Active,
+                    manually_paused: false,
                     connected_count: 1,
                     has_rumble: true,
                     telemetry: LiveTelemetry {
@@ -233,6 +240,7 @@ impl PanelApp {
                 page = Page::Bindings;
                 StatusSnapshot {
                     status: AppStatus::Active,
+                    manually_paused: false,
                     connected_count: 1,
                     has_rumble: true,
                     telemetry: LiveTelemetry {
@@ -246,6 +254,7 @@ impl PanelApp {
                 page = Page::System;
                 StatusSnapshot {
                     status: AppStatus::Active,
+                    manually_paused: false,
                     connected_count: 1,
                     has_rumble: true,
                     telemetry: LiveTelemetry {
@@ -256,6 +265,7 @@ impl PanelApp {
             }
             _ => StatusSnapshot {
                 status: AppStatus::Active,
+                manually_paused: false,
                 connected_count: 1,
                 has_rumble: true,
                 telemetry: LiveTelemetry {
@@ -276,6 +286,7 @@ impl PanelApp {
             autostart_on: true,
             banner_error,
             quitting: false,
+            hidden_to_tray: false,
             dwm_applied: false,
             tray: None,
             menu_rx: None,
@@ -283,6 +294,7 @@ impl PanelApp {
             show_request: Arc::new(AtomicBool::new(false)),
             ui_visible: Arc::new(AtomicBool::new(true)),
             shared_status: Arc::new(Mutex::new(snap.clone())),
+            save_result: Arc::new(Mutex::new(None)),
             cmd_tx: None,
             demo: Some(demo),
             demo_snapshot: Some(snap),
@@ -291,7 +303,14 @@ impl PanelApp {
         }
     }
 
-    fn show_and_focus_window(&self, ctx: &egui::Context) {
+    fn hide_window_to_tray(&mut self, ctx: &egui::Context) {
+        self.hidden_to_tray = true;
+        self.ui_visible.store(false, Ordering::Relaxed);
+        ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+    }
+
+    fn show_and_focus_window(&mut self, ctx: &egui::Context) {
+        self.hidden_to_tray = false;
         self.ui_visible.store(true, Ordering::Relaxed);
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
@@ -310,12 +329,10 @@ impl PanelApp {
     }
 
     fn handle_tray_events(&mut self, ctx: &egui::Context) {
-        // İkinci örnek başlatıldığında öne getirme isteği
         if self.show_request.swap(false, Ordering::AcqRel) {
             self.show_and_focus_window(ctx);
         }
 
-        // Tepsi simgesine sol tık -> paneli aç
         let mut open_requested = false;
         if let Some(ref rx) = self.tray_rx {
             while let Ok(ev) = rx.try_recv() {
@@ -333,7 +350,6 @@ impl PanelApp {
             self.show_and_focus_window(ctx);
         }
 
-        // Sağ tık menü öğeleri
         let mut menu_events = Vec::new();
         if let Some(ref rx) = self.menu_rx {
             while let Ok(ev) = rx.try_recv() {
@@ -368,7 +384,6 @@ impl PanelApp {
             }
         }
 
-        // Sync tray labels, language, and status
         let snap = self.current_snapshot();
         if let Some(ref mut tray) = self.tray {
             let s = i18n::strings(self.cfg.language);
@@ -417,12 +432,46 @@ impl PanelApp {
         }
     }
 
-    fn apply_ui_actions(&mut self, actions: UiActions) {
+    fn poll_save_result(&mut self) {
+        let result = self.save_result.lock().ok().and_then(|mut g| g.take());
+        let Some(result) = result else {
+            return;
+        };
+        let s = i18n::strings(self.cfg.language);
+        match result {
+            Ok(()) => {
+                if self
+                    .banner_error
+                    .as_ref()
+                    .is_some_and(|(_, act)| act.as_deref() == Some(s.errors.action_dismiss.as_str()))
+                {
+                    self.banner_error = None;
+                }
+            }
+            Err(err) => {
+                self.banner_error = Some((
+                    s.errors.config_save_failed.replace("{err}", &err),
+                    Some(s.errors.action_dismiss.clone()),
+                ));
+            }
+        }
+    }
+
+    fn apply_ui_actions(&mut self, ctx: &egui::Context, actions: UiActions) {
         if let Some(next_page) = actions.navigate {
             self.page = next_page;
         }
+        if actions.hide_to_tray {
+            if self.demo.is_some() {
+                self.quitting = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            } else {
+                self.hide_window_to_tray(ctx);
+            }
+        }
         if let Some(want_paused) = actions.set_paused {
             if let Some(ref mut demo_snap) = self.demo_snapshot {
+                demo_snap.manually_paused = want_paused;
                 demo_snap.status = if want_paused {
                     AppStatus::ManuallyPaused
                 } else {
@@ -496,7 +545,6 @@ impl PanelApp {
             return;
         };
 
-        // Gelen ekran görüntüsü olayını kontrol et
         let captured: Option<Arc<ColorImage>> = ctx.input(|i| {
             i.events.iter().find_map(|e| match e {
                 egui::Event::Screenshot { image, .. } => Some(image.clone()),
@@ -511,7 +559,6 @@ impl PanelApp {
             return;
         }
 
-        // İlk 4 karede yazı tipleri ve düzen otursun, sonra ekran görüntüsü iste
         self.screenshot_frames += 1;
         if !self.screenshot_requested && self.screenshot_frames >= 4 {
             self.screenshot_requested = true;
@@ -523,13 +570,18 @@ impl PanelApp {
 
 impl eframe::App for PanelApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Pencere X tuşuyla kapatıldığında çıkmak yerine sistem tepsisine gizlen
         if self.demo.is_none() && !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-            self.ui_visible.store(false, Ordering::Relaxed);
+            self.hide_window_to_tray(ctx);
         }
 
+        if self.demo.is_none() {
+            let is_minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+            let active_ui = !self.hidden_to_tray && !is_minimized;
+            self.ui_visible.store(active_ui, Ordering::Relaxed);
+        }
+
+        self.poll_save_result();
         self.handle_tray_events(ctx);
         self.handle_screenshot_capture(ctx);
     }
@@ -537,7 +589,6 @@ impl eframe::App for PanelApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
 
-        // İlk görünür karede Windows 11 DWM yuvarlak köşeler ve koyu kenar uygula
         if !self.dwm_applied
             && self.ui_visible.load(Ordering::Relaxed)
             && let Some(hwnd) = find_our_eframe_hwnd()
@@ -546,10 +597,8 @@ impl eframe::App for PanelApp {
             self.dwm_applied = true;
         }
 
-        // Çerçevesiz kenar boyutlandırma
         theme::handle_window_resize_borders(&ctx);
 
-        // Escape veya farenin geri tuşu ayrıntı sayfasından ana ekrana döner
         if self.page != Page::Home {
             let back_pressed = ctx.input(|i| {
                 i.key_pressed(egui::Key::Escape)
@@ -584,7 +633,7 @@ impl eframe::App for PanelApp {
                 ),
             });
 
-        self.apply_ui_actions(actions);
+        self.apply_ui_actions(&ctx, actions);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -594,7 +643,6 @@ impl eframe::App for PanelApp {
     }
 }
 
-/// Bu sürece ait görünür üst düzey eframe penceresinin HWND tanıtıcısını bulur.
 fn find_our_eframe_hwnd() -> Option<isize> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
@@ -612,21 +660,18 @@ fn find_our_eframe_hwnd() -> Option<isize> {
     }
 }
 
-/// Harici `png` crate'i eklemeden egui `ColorImage` verisini geçerli PNG olarak kaydeder
-/// (yalnızca doğrulama ekran görüntüleri için kullanılır).
 fn write_rgba_png(path: &std::path::Path, image: &ColorImage) -> std::io::Result<()> {
     let w = image.size[0] as u32;
     let h = image.size[1] as u32;
     let mut raw = Vec::with_capacity((w as usize * 4 + 1) * h as usize);
     for y in 0..h as usize {
-        raw.push(0u8); // PNG filter type: None
+        raw.push(0u8);
         for x in 0..w as usize {
             let px = image.pixels[y * w as usize + x];
             raw.extend_from_slice(&[px.r(), px.g(), px.b(), px.a()]);
         }
     }
 
-    // Zlib stored blocks (sıkıştırmasız geçerli zlib akışı)
     let mut zlib = Vec::with_capacity(raw.len() + 64);
     zlib.push(0x78);
     zlib.push(0x01);
@@ -651,7 +696,7 @@ fn write_rgba_png(path: &std::path::Path, image: &ColorImage) -> std::io::Result
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&w.to_be_bytes());
     ihdr.extend_from_slice(&h.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]); // 8-bit RGBA
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
     write_png_chunk(&mut out, b"IHDR", &ihdr);
     write_png_chunk(&mut out, b"IDAT", &zlib);
     write_png_chunk(&mut out, b"IEND", &[]);

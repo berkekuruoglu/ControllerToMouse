@@ -5,6 +5,7 @@ mod config;
 mod cursor;
 mod i18n;
 mod input;
+mod osd;
 mod output;
 mod state;
 mod tray;
@@ -37,8 +38,8 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::Input::HRAWINPUT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
-    HWND_MESSAGE, MSG, PostMessageW, PostQuitMessage, RegisterClassW, TranslateMessage, WM_APP,
-    WM_DESTROY, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
+    HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW, PostMessageW, PostQuitMessage, RegisterClassW,
+    TranslateMessage, WM_APP, WM_DESTROY, WM_INPUT, WM_INPUT_DEVICE_CHANGE, WNDCLASSW,
 };
 
 use i18n::Language;
@@ -67,7 +68,6 @@ fn main() {
 
     let args: Vec<String> = std::env::args().collect();
 
-    // Sürüm çıktısı: `ControllerToMouse.exe --version`
     if args.iter().any(|a| a == "--version" || a == "-V") {
         unsafe {
             AttachConsole(ATTACH_PARENT_PROCESS);
@@ -76,7 +76,6 @@ fn main() {
         return;
     }
 
-    // Varsayılan yapılandırma dosyası üretme: `ControllerToMouse.exe --write-default-config <yol>`
     if let Some(pos) = args.iter().position(|a| a == "--write-default-config") {
         unsafe {
             AttachConsole(ATTACH_PARENT_PROCESS);
@@ -93,13 +92,11 @@ fn main() {
         return;
     }
 
-    // Terminal tanılama modu: `ControllerToMouse.exe --probe`
     if args.iter().any(|a| a == "--probe") {
         run_probe_mode();
         return;
     }
 
-    // Görsel doğrulama / ekran görüntüsü modu: `ControllerToMouse.exe --demo <senaryo>`
     if let Some(demo_cfg) = parse_demo_args(&args) {
         run_demo_mode(demo_cfg);
         return;
@@ -107,7 +104,6 @@ fn main() {
 
     let start_minimized = args.iter().any(|a| a == "--minimized");
 
-    // Tek örnek koruması: zaten çalışıyorsa mevcut örneğin ayar penceresini öne getir
     let _single_instance = match SingleInstanceGuard::acquire("Local\\ControllerToMouse_SingleInstance_v1") {
         Some(guard) => guard,
         None => {
@@ -182,11 +178,11 @@ fn main() {
             let show_request = Arc::new(AtomicBool::new(false));
             let ui_visible = Arc::new(AtomicBool::new(!start_minimized));
 
-            // Arka planda DualSense/DS4/Switch/HID okumak ve ikinci örnek mesajını almak için gizli pencere thread'i
             spawn_raw_hid_thread(raw_hid_store.clone(), show_request.clone(), wake_ui.clone());
 
             let shared_status = Arc::new(Mutex::new(StatusSnapshot::default()));
             let shared_config = Arc::new(Mutex::new(initial_config.clone()));
+            let save_result = Arc::new(Mutex::new(None::<Result<(), String>>));
             let (cmd_tx, cmd_rx) = mpsc::channel::<WorkerCommand>();
 
             let worker_ctx = WorkerContext {
@@ -195,7 +191,9 @@ fn main() {
                 raw_hid_store,
                 shared_status: shared_status.clone(),
                 shared_config,
+                save_result: save_result.clone(),
                 ui_visible: ui_visible.clone(),
+                osd: Some(osd::OsdToast::spawn()),
                 commands: cmd_rx,
                 wake_ui,
             };
@@ -210,6 +208,7 @@ fn main() {
                     show_request,
                     ui_visible,
                     shared_status,
+                    save_result,
                     cmd_tx,
                     config_path,
                     initial_config,
@@ -305,7 +304,6 @@ fn enable_per_monitor_dpi() {
     }
 }
 
-/// `--probe`: Bağlı kontrolcüleri, yapılandırma yolunu ve tam ekran durumunu yazdırır.
 fn run_probe_mode() {
     unsafe {
         AttachConsole(ATTACH_PARENT_PROCESS);
@@ -327,12 +325,51 @@ fn run_probe_mode() {
         }
     );
 
-    let mut hub = InputHub::new(RawHidStore::new());
+    let hid_devices = input::raw_hid::enumerate_hid_gamepads();
+    let hid_store = RawHidStore::new();
+    let probe_hwnd = create_message_window();
+    if let Some(hwnd) = probe_hwnd {
+        let _ = RawHidReceiver::register(hwnd);
+        RAW_HID_STATE.with(|slot| {
+            *slot.borrow_mut() = Some(RawHidThreadState {
+                receiver: RawHidReceiver::new(hid_store.clone()),
+                show_request: Arc::new(AtomicBool::new(false)),
+                wake_ui: Arc::new(|| {}),
+            });
+        });
+
+        let deadline = Instant::now() + std::time::Duration::from_millis(120);
+        unsafe {
+            let mut msg: MSG = std::mem::zeroed();
+            while Instant::now() < deadline {
+                while PeekMessageW(&mut msg, hwnd, 0, 0, PM_REMOVE) != 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                thread::sleep(std::time::Duration::from_millis(5));
+            }
+            DestroyWindow(hwnd);
+        }
+        RAW_HID_STATE.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
+    }
+
+    let mut hub = InputHub::new(hid_store);
     let summary = hub.poll(Instant::now());
+    let total_detected = summary.xinput_slots.len() + hid_devices.len();
     println!(
-        "Controllers     : {} (XInput slots: {:?})",
-        summary.connected_count, summary.xinput_slots
+        "Controllers     : {} (XInput slots: {:?}, Raw HID: {})",
+        total_detected.max(summary.connected_count),
+        summary.xinput_slots,
+        hid_devices.len()
     );
+    for dev in &hid_devices {
+        println!(
+            "  HID device    : {} (VID={:04X} PID={:04X})",
+            dev.profile, dev.vid, dev.pid
+        );
+    }
     println!(
         "Live state      : LX={:.3} LY={:.3} RX={:.3} RY={:.3} LT={:.3} RT={:.3} Buttons=0x{:04X}",
         summary.merged.lx,
@@ -428,7 +465,6 @@ fn notify_existing_instance_to_show() {
         .chain(std::iter::once(0))
         .collect();
     unsafe {
-        // HWND_MESSAGE altındaki mesaj pencerelerini FindWindowExW ile bul
         use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowExW;
         let hwnd = FindWindowExW(HWND_MESSAGE, null_mut(), class_name.as_ptr(), null());
         let target = if hwnd.is_null() {
