@@ -660,7 +660,9 @@ mod tests {
         let center_idx = (6 * 12 + 6) * 4;
         assert_eq!(&pixels[center_idx..center_idx + 3], &[fg[2], fg[1], fg[0]]);
         let has_blended = pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|px| px[1] > bg[1] && px[1] < fg[1]);
         assert!(has_blended);
     }
