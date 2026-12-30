@@ -150,6 +150,7 @@ releases_button = "Releases"
 
 [errors]
 config_read_failed = "Could not read config.toml; using default settings."
+config_empty = "config.toml is empty; using default settings."
 config_parse_failed = "Could not parse config.toml (backed up to config.toml.bak); using default settings."
 config_write_failed = "Could not write default config.toml."
 config_save_failed = "Could not save config.toml: {err}"

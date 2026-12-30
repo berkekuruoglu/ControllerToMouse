@@ -12,6 +12,7 @@ use crate::state::{Action, ButtonId};
 pub enum ConfigWarning {
     Write,
     Read,
+    Empty,
     Parse,
 }
 
@@ -323,8 +324,7 @@ pub fn load_or_create(path: &Path) -> (Config, Option<ConfigWarning>) {
     };
 
     if is_blank_bytes(&raw) {
-        let _ = write_backup_if_nonempty(path, &raw);
-        return (Config::default(), Some(ConfigWarning::Parse));
+        return (Config::default(), Some(ConfigWarning::Empty));
     }
 
     match String::from_utf8(raw) {
@@ -501,7 +501,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_config_triggers_parse_warning_and_keeps_existing_backup() {
+    fn empty_config_triggers_empty_warning_and_keeps_existing_backup() {
         let dir = unique_temp_dir("empty_config");
         let path = dir.join("config.toml");
         let bak = backup_path_for(&path);
@@ -510,13 +510,13 @@ mod tests {
         fs::write(&path, "").expect("write empty config");
 
         let (cfg, warn) = load_or_create(&path);
-        assert_eq!(warn, Some(ConfigWarning::Parse));
+        assert_eq!(warn, Some(ConfigWarning::Empty));
         assert_eq!(cfg.language, Language::En);
         assert_eq!(fs::read_to_string(&bak).unwrap(), prev_bak);
 
         fs::write(&path, "   \r\n\t  ").expect("write whitespace config");
         let (_cfg2, warn2) = load_or_create(&path);
-        assert_eq!(warn2, Some(ConfigWarning::Parse));
+        assert_eq!(warn2, Some(ConfigWarning::Empty));
         assert_eq!(fs::read_to_string(&bak).unwrap(), prev_bak);
 
         let _ = fs::remove_dir_all(&dir);

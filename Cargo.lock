@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "controller-to-mouse"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "eframe",
  "raw-window-handle",

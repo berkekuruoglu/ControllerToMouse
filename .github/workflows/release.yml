@@ -27,7 +27,7 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.101.0
         with:
           components: clippy
 
@@ -93,10 +93,11 @@ jobs:
           raise SystemExit(0 if ok else 1)
           '@ | python -
 
-      - name: Run unit tests and Clippy
-        run: |
-          cargo test --locked
-          cargo clippy --all-targets --locked -- -D warnings
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Build release executable
         run: cargo build --release --locked

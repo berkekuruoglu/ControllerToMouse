@@ -150,6 +150,7 @@ releases_button = "Versions"
 
 [errors]
 config_read_failed = "Impossible de lire config.toml ; utilisation des paramètres par défaut."
+config_empty = "config.toml est vide ; utilisation des paramètres par défaut."
 config_parse_failed = "Impossible d'analyser config.toml (sauvegardé dans config.toml.bak) ; utilisation des paramètres par défaut."
 config_write_failed = "Impossible d'écrire le fichier config.toml par défaut."
 config_save_failed = "Impossible d'enregistrer config.toml : {err}"

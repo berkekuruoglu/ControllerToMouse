@@ -150,6 +150,7 @@ releases_button = "Релізи"
 
 [errors]
 config_read_failed = "Не вдалося прочитати config.toml; використовуються типові налаштування."
+config_empty = "Файл config.toml порожній; використовуються типові налаштування."
 config_parse_failed = "Не вдалося розпізнати config.toml (резервну копію збережено в config.toml.bak); використовуються типові налаштування."
 config_write_failed = "Не вдалося записати типовий файл config.toml."
 config_save_failed = "Не вдалося зберегти config.toml: {err}"

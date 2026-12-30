@@ -150,6 +150,7 @@ releases_button = "Versiones"
 
 [errors]
 config_read_failed = "No se pudo leer config.toml; se usarán los ajustes predeterminados."
+config_empty = "config.toml está vacío; se usarán los ajustes predeterminados."
 config_parse_failed = "No se pudo interpretar config.toml (copia guardada en config.toml.bak); se usarán los ajustes predeterminados."
 config_write_failed = "No se pudo escribir el archivo config.toml predeterminado."
 config_save_failed = "No se pudo guardar config.toml: {err}"

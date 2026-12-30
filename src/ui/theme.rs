@@ -537,6 +537,13 @@ pub fn detail_arrow_button(ui: &mut Ui, label: &str) -> Response {
     resp
 }
 
+fn neutral_button_width(ui: &Ui, label: &str) -> f32 {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font_regular(FONT_BODY), TEXT_PRIMARY);
+    (galley.size().x + BUTTON_PAD_X * 2.0).max(64.0)
+}
+
 pub fn neutral_button(ui: &mut Ui, label: &str) -> Response {
     let galley = ui
         .painter()
@@ -768,23 +775,67 @@ pub fn error_banner(
         .corner_radius(CornerRadius::same(RADIUS_CHOICE))
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                draw_icon(ui, ICON_INLINE, IconKind::Warning, COLOR_DANGER);
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new(message)
-                        .font(font_regular(FONT_NOTE))
-                        .color(TEXT_PRIMARY),
-                );
-                if let Some(btn_label) = action_label {
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            let total_w = ui.available_width();
+            ui.set_width(total_w);
+            let icon_gap = 8.0;
+            let btn_gap = 12.0;
+            let icon_slot = ICON_INLINE + icon_gap;
+            let btn_w = action_label.map_or(0.0, |label| neutral_button_width(ui, label));
+            let text_w = if btn_w > 0.0 {
+                (total_w - icon_slot - btn_gap - btn_w).max(80.0)
+            } else {
+                (total_w - icon_slot).max(80.0)
+            };
+
+            let text_galley = ui.painter().layout(
+                message.to_owned(),
+                font_regular(FONT_NOTE),
+                TEXT_PRIMARY,
+                text_w,
+            );
+            let min_h = if btn_w > 0.0 {
+                BUTTON_HEIGHT
+            } else {
+                ICON_INLINE
+            };
+            let row_h = text_galley.size().y.max(min_h);
+
+            ui.allocate_ui_with_layout(
+                vec2(total_w, row_h),
+                egui::Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    draw_icon(ui, ICON_INLINE, IconKind::Warning, COLOR_DANGER);
+                    ui.add_space(icon_gap);
+                    ui.allocate_ui_with_layout(
+                        vec2(text_w, row_h),
+                        egui::Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            ui.set_width(text_w);
+                            ui.set_max_width(text_w);
+                            let pad_y = ((row_h - text_galley.size().y) * 0.5).max(0.0);
+                            if pad_y > 0.0 {
+                                ui.add_space(pad_y);
+                            }
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(message)
+                                        .font(font_regular(FONT_NOTE))
+                                        .color(TEXT_PRIMARY),
+                                )
+                                .wrap(),
+                            );
+                        },
+                    );
+                    if let Some(btn_label) = action_label {
+                        ui.add_space(btn_gap);
                         if neutral_button(ui, btn_label).clicked() {
                             action_clicked = true;
                         }
-                    });
-                }
-            });
+                    }
+                },
+            );
         });
     action_clicked
 }
@@ -1053,4 +1104,65 @@ pub fn small_meter_row(ui: &mut Ui, label: &str, value_text: &str, frac: f32, de
 #[allow(dead_code)]
 pub fn align2_center() -> Align2 {
     Align2::CENTER_CENTER
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{self, Language};
+
+    #[test]
+    fn error_banner_reserves_button_space_and_wraps_cleanly() {
+        let ctx = egui::Context::default();
+        configure_context(&ctx);
+
+        for &width in &[WINDOW_DEFAULT[0], WINDOW_MIN[0]] {
+            let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 480.0));
+            let content_limit = width - PAGE_MARGIN;
+
+            for &lang in Language::ALL {
+                let s = i18n::strings(lang);
+                let mut banner_rect = Rect::NOTHING;
+                let mut btn_rect = Rect::NOTHING;
+
+                let raw = egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                };
+                let _ = ctx.run_ui(raw, |ui| {
+                    egui::CentralPanel::default()
+                        .frame(Frame::NONE)
+                        .show(ui, |ui| {
+                            centered_content(ui, |ui| {
+                                let before = ui.cursor().top();
+                                let clicked = error_banner(
+                                    ui,
+                                    &s.errors.config_parse_failed,
+                                    Some(&s.errors.action_reset_defaults),
+                                );
+                                assert!(!clicked);
+                                banner_rect = ui.min_rect();
+                                assert!(banner_rect.bottom() > before);
+                                let bw = neutral_button_width(ui, &s.errors.action_reset_defaults);
+                                btn_rect = Rect::from_min_size(
+                                    pos2(banner_rect.right() - 12.0 - bw, banner_rect.top()),
+                                    vec2(bw, BUTTON_HEIGHT),
+                                );
+                            });
+                        });
+                });
+
+                assert!(
+                    banner_rect.right() <= content_limit + 1.0,
+                    "banner overflowed right edge for {lang:?} at width {width}: {} > {}",
+                    banner_rect.right(),
+                    content_limit
+                );
+                assert!(
+                    btn_rect.left() > banner_rect.left() + ICON_INLINE + 80.0,
+                    "banner left too little text space for {lang:?} at width {width}"
+                );
+            }
+        }
+    }
 }

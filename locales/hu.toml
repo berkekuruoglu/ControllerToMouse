@@ -150,6 +150,7 @@ releases_button = "Kiadások"
 
 [errors]
 config_read_failed = "Nem sikerült beolvasni a config.toml fájlt; az alapértelmezett beállítások lépnek érvénybe."
+config_empty = "A config.toml fájl üres; az alapértelmezett beállítások lépnek érvénybe."
 config_parse_failed = "Nem sikerült feldolgozni a config.toml fájlt (mentve: config.toml.bak); az alapértelmezett beállítások lépnek érvénybe."
 config_write_failed = "Nem sikerült létrehozni az alapértelmezett config.toml fájlt."
 config_save_failed = "Nem sikerült menteni a config.toml fájlt: {err}"

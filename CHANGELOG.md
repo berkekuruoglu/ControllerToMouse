@@ -2,6 +2,14 @@
 
 All notable changes to ControllerToMouse are documented in this file.
 
+## [0.3.3] - 2026-12-30
+
+### Fixed
+- Reserved action button space first in the error banner so long localized messages wrap cleanly inside the remaining width without clipping or pushing the button off-screen at normal or minimum window sizes.
+- Added a dedicated empty-config warning message across all 15 bundled languages that does not mention a backup file when `config.toml` is empty or whitespace-only.
+- Pinned the Rust toolchain to `1.101.0` via `rust-toolchain.toml` and aligned GitHub Actions CI and Release workflows to the same toolchain version.
+- Split unit tests and Clippy into separate steps in `release.yml` so test failures cannot be masked by a passing Clippy run.
+
 ## [0.3.2] - 2026-12-29
 
 ### Fixed

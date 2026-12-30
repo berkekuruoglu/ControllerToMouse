@@ -277,6 +277,7 @@ pub struct SystemPageStrings {
 #[derive(Debug, Deserialize)]
 pub struct ErrorStrings {
     pub config_read_failed: String,
+    pub config_empty: String,
     pub config_parse_failed: String,
     pub config_write_failed: String,
     pub config_save_failed: String,

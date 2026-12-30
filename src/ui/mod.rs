@@ -93,6 +93,7 @@ fn format_config_warning(warn: ConfigWarning, lang: Language) -> (String, Option
     let s = i18n::strings(lang);
     let msg = match warn {
         ConfigWarning::Read => s.errors.config_read_failed.clone(),
+        ConfigWarning::Empty => s.errors.config_empty.clone(),
         ConfigWarning::Parse => s.errors.config_parse_failed.clone(),
         ConfigWarning::Write => s.errors.config_write_failed.clone(),
     };
@@ -188,6 +189,44 @@ impl PanelApp {
             "error" => {
                 banner_error = Some((
                     s.errors.config_read_failed.clone(),
+                    Some(s.errors.action_reset_defaults.clone()),
+                ));
+                StatusSnapshot {
+                    status: AppStatus::Active,
+                    manually_paused: false,
+                    connected_count: 1,
+                    has_rumble: true,
+                    telemetry: LiveTelemetry {
+                        left_mag: 0.32,
+                        right_mag: 0.0,
+                        speed_scale: 1.0,
+                        cursor_pps: 180.0,
+                        ..Default::default()
+                    },
+                }
+            }
+            "parse-error" => {
+                banner_error = Some((
+                    s.errors.config_parse_failed.clone(),
+                    Some(s.errors.action_reset_defaults.clone()),
+                ));
+                StatusSnapshot {
+                    status: AppStatus::Active,
+                    manually_paused: false,
+                    connected_count: 1,
+                    has_rumble: true,
+                    telemetry: LiveTelemetry {
+                        left_mag: 0.32,
+                        right_mag: 0.0,
+                        speed_scale: 1.0,
+                        cursor_pps: 180.0,
+                        ..Default::default()
+                    },
+                }
+            }
+            "empty-error" => {
+                banner_error = Some((
+                    s.errors.config_empty.clone(),
                     Some(s.errors.action_reset_defaults.clone()),
                 ));
                 StatusSnapshot {
